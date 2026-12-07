@@ -56,7 +56,7 @@ jobs:
       - run: cmake --build --preset mac-universal --parallel
       - run: ctest --preset mac-universal
       - run: cmake --install out/mac-universal --prefix dist
-      - run: lipo -verify_arch arm64 x86_64 dist/RavenHello.app/Contents/MacOS/RavenHello
+      - run: lipo dist/RavenHello.app/Contents/MacOS/RavenHello -verify_arch arm64 x86_64
       - run: ditto -c -k dist RavenHello-macos-universal.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -67,11 +67,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - name: Install pinned llvm-mingw UCRT toolchain
+        run: |
+          toolchain=llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64
+          curl --fail --show-error --silent --location --retry 3 "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/${toolchain}.tar.xz" -o "${toolchain}.tar.xz"
+          echo "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b  ${toolchain}.tar.xz" | sha256sum -c -
+          tar -xJf "${toolchain}.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$toolchain/bin" >> "$GITHUB_PATH"
       - run: cmake --preset win-mingw
       - run: cmake --build --preset win-mingw --parallel
       - run: cmake --install out/win-mingw --prefix dist
-      - run: x86_64-w64-mingw32-objdump -p dist/RavenHello.exe | grep 'DLL Name'
+      - run: objdump -p dist/RavenHello.exe | grep 'DLL Name'
       - run: cd dist && zip -qr ../RavenHello-windows-x64-mingw.zip .
       - uses: actions/upload-artifact@v4
         with:

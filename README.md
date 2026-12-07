@@ -18,7 +18,7 @@
 |---|---|---|
 | 无显示测试 | `headless` | 无需 X11 或 GPU |
 | Linux x64 GUI | `linux-gui` | X11 开发包与 Vulkan；打开窗口需要 X11 会话 |
-| Windows x64 交叉编译 | `win-mingw` | PATH 上有 `x86_64-w64-mingw32-gcc` 或 `x86_64-w64-mingw32-clang` |
+| Windows x64 交叉编译 | `win-mingw` | 推荐 llvm-mingw UCRT 20261202。旧版 MinGW 的 Media Foundation 头文件不全 |
 | Windows x64 原生 | `win-msvc` | VS 2022 的「使用 C++ 的桌面开发」和 Windows SDK，Release 预设使用 `/MT` |
 | macOS Universal | `mac-universal` | macOS 上的 Xcode 工具链；配置 arm64+x86_64、Cocoa/Metal、部署目标为 macOS 13.0（尚未实测） |
 
@@ -41,4 +41,4 @@ ctest --preset headless
 | Linux x64 无显示测试 | CTest 通过。验证初始标签、Raven 两次点击分发、Lua 回调以及两次标签更新 |
 | Linux x64 Vulkan | Mesa Lavapipe 离屏实际渲染，生成 500×300 PNG。此处未打开原生桌面窗口 |
 | Linux → Windows x64 | llvm-mingw UCRT 20261202 交叉编译成功，产物为 PE32+ GUI EXE，约 3.8 MiB。导入表无 Raven、Lua 或编译器再发行库 DLL |
-| 尚未验证 | Windows 启动/交互、MSVC 编译、GCC MinGW 交叉编译、macOS Universal 编译和启动、GitHub Actions 实际运行 |
+| 尚未验证 | Windows 启动/交互、Windows 和 macOS 的原生窗口启动与交互。CI 验证范围见 Actions 日志 |
