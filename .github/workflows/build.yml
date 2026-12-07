@@ -48,6 +48,33 @@ jobs:
           name: windows-x64-msvc
           path: RavenHello-windows-x64-msvc.zip
           if-no-files-found: error
+  windows-portable:
+    needs: windows-msvc
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-msvc
+          path: packages
+      - name: Prepare portable directory and check missing-renderer failure
+        shell: pwsh
+        run: |
+          Expand-Archive packages/RavenHello-windows-x64-msvc.zip -DestinationPath portable
+          ./scripts/test-windows-startup.ps1 -Dist portable -WithoutSoftware
+      - name: Build upstream SwiftShader x64 from source
+        shell: pwsh
+        run: ./scripts/build-swiftshader.ps1 -Dist portable
+      - name: Verify first frame and Lua clicks with SwiftShader and automatic retry
+        shell: pwsh
+        run: ./scripts/test-windows-startup.ps1 -Dist portable
+      - run: Compress-Archive -Path portable/* -DestinationPath RavenHello-windows-x64-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-portable
+          path: RavenHello-windows-x64-portable.zip
+          if-no-files-found: error
   macos-universal:
     runs-on: macos-15
     steps:
@@ -88,7 +115,7 @@ jobs:
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
-    needs: [linux, windows-msvc, macos-universal, windows-cross]
+    needs: [linux, windows-msvc, windows-portable, macos-universal, windows-cross]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -98,7 +125,7 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-      - name: Publish the four packages and checksums
+      - name: Publish the packages and checksums
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,10 +138,10 @@ jobs:
           if tag_sha="$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha 2>/dev/null)"; then
             [[ "$tag_sha" == "$RELEASE_SHA" ]]
           fi
-          files=(RavenHello-linux-x64.tar.gz RavenHello-macos-universal.zip RavenHello-windows-x64-msvc.zip RavenHello-windows-x64-mingw.zip)
+          files=(RavenHello-linux-x64.tar.gz RavenHello-macos-universal.zip RavenHello-windows-x64-msvc.zip RavenHello-windows-x64-mingw.zip RavenHello-windows-x64-portable.zip)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --draft --title "RavenHello $RELEASE_TAG" --notes "Raven + XML + Lua Hello POC. Windows builds require a Vulkan-capable driver. macOS package is not notarized. See Actions for test coverage."
+            gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --draft --title "RavenHello $RELEASE_TAG" --notes "Raven + XML + Lua Hello POC. Windows portable tries system Vulkan and falls back to bundled SwiftShader CPU rendering. The smaller Windows packages require a Vulkan-capable driver. macOS package is not notarized. See Actions for test coverage."
           fi
           gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber
           gh release edit "$RELEASE_TAG" --draft=false

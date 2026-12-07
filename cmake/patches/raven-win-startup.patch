@@ -1,0 +1,64 @@
+diff --git a/src/render/vulkan/vk_frame.c b/src/render/vulkan/vk_frame.c
+index c0bb1114..88f7bbd1 100644
+--- a/src/render/vulkan/vk_frame.c
++++ b/src/render/vulkan/vk_frame.c
+@@ -14,6 +14,9 @@
+  */
+ 
+ #include "vk_backend.h"
++#if defined(_WIN32)
++extern void ravenhello_vulkan_presented(void);
++#endif
+ 
+ /** Smallest instance buffer: 1024 instances. */
+ #define RVN_VK_MIN_INSTANCE_BYTES ((VkDeviceSize)1024 * sizeof(RDrawInstance))
+@@ -442,6 +445,9 @@ void rvn_vk_render_frame(const RDrawData* data, RCapture* capture) {
+ 	if (result == VK_SUCCESS) {
+ 		frame->submitted = R_TRUE;
+ 		result = rvn_vk.QueuePresentKHR(g_vk.queue, &present);
++#if defined(_WIN32)
++		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) ravenhello_vulkan_presented();
++#endif
+ 		if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+ 			surface->out_of_date = R_TRUE;
+ 		} else if (result == VK_SUBOPTIMAL_KHR) {
+diff --git a/src/render/vulkan/vk_loader.c b/src/render/vulkan/vk_loader.c
+index 48a38ab6..9a4611c4 100644
+--- a/src/render/vulkan/vk_loader.c
++++ b/src/render/vulkan/vk_loader.c
+@@ -25,6 +25,9 @@
+ rvn_vk_functions_t rvn_vk;
+ 
+ static void* g_vk_library;
++#if defined(_WIN32)
++extern void* ravenhello_open_vulkan(void);
++#endif
+ 
+ /* ---------------------------------------------------------------------------
+  *  Shared libraries
+@@ -86,12 +89,17 @@ int rvn_vk_load_library(void) {
+ 		"libvulkan.so.1", "libvulkan.so"
+ #endif
+ 	};
++#if !defined(_WIN32)
+ 	size_t i;
++#endif
+ 	int complete = R_TRUE;
+ 
+ 	/* may already be open: raven_vulkan.h can be queried before Rinit */
+ 	if (g_vk_library) return R_TRUE;
+ 	memset(&rvn_vk, 0, sizeof(rvn_vk));
++#if defined(_WIN32)
++	g_vk_library = ravenhello_open_vulkan();
++#else
+ 	/* a library named by the environment first (an application that carries its own) */
+ 	{
+ 		const char* explicit_library = getenv("RAVEN_VULKAN_LIBRARY");
+@@ -115,6 +123,7 @@ int rvn_vk_load_library(void) {
+ 	}
+ #endif
+ 	for (i = 0; i < RVN_COUNT_OF(names) && !g_vk_library; i++) g_vk_library = rvn_vk_library_open(names[i]);
++#endif
+ 	if (!g_vk_library) {
+ 		rvn_error(R_ERROR_BACKEND, R_SEVERITY_ERROR,
+ 			"Vulkan: the Vulkan library (%s) was not found; is a Vulkan driver installed?", names[0]);

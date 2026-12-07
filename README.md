@@ -10,6 +10,19 @@
 
 在 Windows 10/11 x64 上解压发布包，双击 `RavenHello.exe`，点两次 **Run Lua**。无需应用安装器或随程序分发的 DLL，随包的 `licenses/` 仅为第三方许可文件。该 EXE 没有签名，未在 Windows 上运行验证。它仍依赖 Windows 系统 DLL、系统 UCRT，以及可用的 Vulkan loader（`vulkan-1.dll`，由 Raven 动态加载）和支持 Vulkan 的显卡驱动。仅检查 PE 导入表不会显示这一动态依赖。
 
+### Windows 虚拟机或无 Vulkan 驱动
+
+下载 RavenHello-windows-x64-portable.zip，完整解压后双击 RavenHello.exe。
+它先尝试系统 Vulkan。初始化或首帧失败时，自动以软件模式启动同一个 EXE，加载
+software/libvk_swiftshader.dll。软件模式使用随包提供、从 SwiftShader 上游源码构建的
+x64 CPU 渲染器，不需要 Chrome、Vulkan SDK、管理员权限或设置环境变量。
+窗口标题会标出 System Vulkan 或 SwiftShader (CPU)，一次启动最多自动重试一次。
+
+普通 MSVC/MinGW 包不带软件渲染器。用于诊断时，可以给 EXE 加
+--system（仅系统 Vulkan）、--software（仅软件渲染）、--self-test（无窗口）。
+CI 用 --gui-test 检查窗口首帧和 Lua 两次点击，还模拟系统 Vulkan 不可用来检查自动回退。
+Parallels 的手动 SwiftShader 方法已在 v0.1.0 测过，新包请以双击实测为准。
+
 ## 从源码构建
 
 需要 CMake 3.28+、Git 和 C 编译器。除 Visual Studio 预设外，还需 Ninja。首次配置要能访问 GitHub 与 lua.org。Windows/Linux GUI 构建需要 Vulkan 头文件，Raven 在没有 SDK 时会下载；运行时不需要 Vulkan SDK。以下命令从工程目录执行。
@@ -32,7 +45,7 @@ ctest --preset headless
 
 ## GitHub Actions 与发布
 
-推送到 `main` 会执行四项构建。推送版本标签（例如 `v0.1.0`），或在 Actions 中从 `main` 手动运行并填写 `release_tag`，四项全部通过才会发布 Release。下载项包含 Linux x64、Windows x64 MSVC、Windows x64 MinGW、macOS Universal 和 SHA-256 校验文件。Linux 会做无显示测试和 Vulkan 离屏渲染，MSVC 和 macOS 会做无显示测试，macOS 还会检查两个架构切片。
+推送到 `main` 会构建各平台及 Windows 绿色兼容包。推送版本标签（例如 `v0.1.0`），或在 Actions 中从 `main` 手动运行并填写 `release_tag`，构建和测试全部通过才会发布 Release。下载项包含 Linux x64、Windows x64 MSVC、Windows x64 MinGW、Windows x64 绿色兼容版、macOS Universal 和 SHA-256 校验文件。Linux 会做无显示测试和 Vulkan 离屏渲染，MSVC 和 macOS 会做无显示测试，macOS 还会检查两个架构切片。
 
 ## 验证记录
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(RavenHello VERSION 0.1.0 LANGUAGES C)
+project(RavenHello VERSION 0.1.1 LANGUAGES C)
 include(FetchContent)
 include(CTest)
 
@@ -22,8 +22,15 @@ if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
+if(WIN32 AND NOT RAVENHELLO_HEADLESS)
+  find_package(Git REQUIRED)
+  set(raven_patch PATCH_COMMAND "${CMAKE_COMMAND}"
+    "-DGIT=${GIT_EXECUTABLE}"
+    "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/raven-win-startup.patch"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyRavenPatch.cmake")
+endif()
 FetchContent_Declare(raven GIT_REPOSITORY https://github.com/oscar-soirey/Raven.git
-  GIT_TAG 21e6f04d455ce5bcd9bf65248558831984e8f383 EXCLUDE_FROM_ALL)
+  GIT_TAG 21e6f04d455ce5bcd9bf65248558831984e8f383 ${raven_patch} EXCLUDE_FROM_ALL)
 FetchContent_Declare(lua54 URL https://www.lua.org/ftp/lua-5.4.8.tar.gz
   URL_HASH SHA256=4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
