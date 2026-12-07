@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Window Title="Raven Hello" Width="500" Height="300" MinWidth="420" MinHeight="250" Theme="Light">
+  <VBox Spacing="14" Slot.Padding="28" Slot.HAlign="Center" Slot.VAlign="Center">
+    <Label Text="RAVEN  /  XML + LUA" TextSize="13" Opacity="0.66" Slot.HAlign="Center"/>
+    <Label Name="message" Text="Hello, Raven!" TextSize="28" Slot.HAlign="Center"/>
+    <Label Text="Press the button to run the embedded Lua script." Slot.HAlign="Center"/>
+    <Button Name="hello" Text="Run Lua" Style="Primary" OnClicked="hello.run" Slot.HAlign="Center"/>
+  </VBox>
+</Window>

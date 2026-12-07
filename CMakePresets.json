@@ -1,0 +1,22 @@
+{
+  "version": 5,
+  "configurePresets": [
+    {"name":"headless","generator":"Ninja","binaryDir":"${sourceDir}/out/headless","cacheVariables":{"CMAKE_BUILD_TYPE":"Release","RAVENHELLO_HEADLESS":"ON"}},
+    {"name":"linux-gui","generator":"Ninja","binaryDir":"${sourceDir}/out/linux-gui","condition":{"type":"equals","lhs":"${hostSystemName}","rhs":"Linux"},"cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}},
+    {"name":"mac-universal","generator":"Ninja","binaryDir":"${sourceDir}/out/mac-universal","condition":{"type":"equals","lhs":"${hostSystemName}","rhs":"Darwin"},"cacheVariables":{"CMAKE_BUILD_TYPE":"Release","CMAKE_OSX_ARCHITECTURES":"arm64;x86_64","CMAKE_OSX_DEPLOYMENT_TARGET":"13.0"}},
+    {"name":"win-mingw","generator":"Ninja","binaryDir":"${sourceDir}/out/win-mingw","toolchainFile":"${sourceDir}/cmake/mingw-x64.cmake","cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}},
+    {"name":"win-msvc","generator":"Visual Studio 17 2022","architecture":"x64","binaryDir":"${sourceDir}/out/win-msvc","condition":{"type":"equals","lhs":"${hostSystemName}","rhs":"Windows"}}
+  ],
+  "buildPresets":[
+    {"name":"headless","configurePreset":"headless"},
+    {"name":"linux-gui","configurePreset":"linux-gui"},
+    {"name":"mac-universal","configurePreset":"mac-universal"},
+    {"name":"win-mingw","configurePreset":"win-mingw"},
+    {"name":"win-msvc","configurePreset":"win-msvc","configuration":"Release"}
+  ],
+  "testPresets":[
+    {"name":"headless","configurePreset":"headless","output":{"outputOnFailure":true}},
+    {"name":"mac-universal","configurePreset":"mac-universal","output":{"outputOnFailure":true}},
+    {"name":"win-msvc","configurePreset":"win-msvc","configuration":"Release","output":{"outputOnFailure":true}}
+  ]
+}
