@@ -12,10 +12,11 @@ git -C $source checkout --detach FETCH_HEAD
 if ((git -C $source rev-parse HEAD) -ne $pin) { throw 'SwiftShader revision mismatch' }
 cmake -S $source -B $build -G 'Visual Studio 17 2022' -A x64 -DSWIFTSHADER_BUILD_TESTS=OFF -DSWIFTSHADER_BUILD_BENCHMARKS=OFF -DSWIFTSHADER_ENABLE_ASTC=OFF -DSWIFTSHADER_WARNINGS_AS_ERRORS=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 cmake --build $build --config Release --parallel 4 --target vk_swiftshader
-$dlls = @(Get-ChildItem $build -Filter '*vk_swiftshader.dll' -File -Recurse)
-if ($dlls.Count -ne 1) { throw 'Expected exactly one SwiftShader DLL' }
+# The upstream post-build copies the same standalone Vulkan DLL to this stable path.
+$dll = Join-Path $build 'Windows/vulkan-1.dll'
+if (!(Test-Path $dll -PathType Leaf)) { throw "SwiftShader DLL missing: $dll" }
 $target = New-Item -ItemType Directory -Force -Path (Join-Path $Dist 'software')
-Copy-Item $dlls[0].FullName (Join-Path $target 'libvk_swiftshader.dll')
+Copy-Item $dll (Join-Path $target 'libvk_swiftshader.dll')
 $licenses = New-Item -ItemType Directory -Force -Path (Join-Path $Dist 'licenses/swiftshader')
 @("SwiftShader commit $pin", "Source: https://github.com/google/swiftshader/tree/$pin") |
   Set-Content -Encoding utf8 (Join-Path $licenses 'SOURCE.txt')

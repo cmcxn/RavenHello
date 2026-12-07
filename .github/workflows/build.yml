@@ -49,6 +49,7 @@ jobs:
           path: RavenHello-windows-x64-msvc.zip
           if-no-files-found: error
   windows-portable:
+    if: github.event_name != 'push' || github.ref_type == 'tag'
     needs: windows-msvc
     runs-on: windows-2022
     timeout-minutes: 45
