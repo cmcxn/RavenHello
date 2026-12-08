@@ -48,6 +48,31 @@ jobs:
           name: windows-x64-msvc
           path: RavenHello-windows-x64-msvc.zip
           if-no-files-found: error
+  windows-x86:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake --preset win-msvc-x86
+      - run: cmake --build --preset win-msvc-x86 --parallel
+      - run: ctest --preset win-msvc-x86 --no-tests=error
+      - run: cmake --install out/win-msvc-x86 --config Release --prefix dist-x86
+      - name: Verify a native x86 executable and missing-renderer path
+        shell: pwsh
+        run: |
+          $image = [IO.File]::ReadAllBytes((Resolve-Path dist-x86/RavenHello.exe).Path)
+          $pe = [BitConverter]::ToInt32($image, 0x3c)
+          if ([BitConverter]::ToUInt32($image, $pe) -ne 0x4550 -or
+              [BitConverter]::ToUInt16($image, $pe + 4) -ne 0x14c -or
+              [BitConverter]::ToUInt16($image, $pe + 24) -ne 0x10b) {
+            throw 'Expected native x86 PE32 RavenHello.exe'
+          }
+          ./scripts/test-windows-startup.ps1 -Dist dist-x86 -WithoutSoftware
+      - run: Compress-Archive -Path dist-x86/* -DestinationPath RavenHello-windows-x86-msvc.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86-msvc
+          path: RavenHello-windows-x86-msvc.zip
+          if-no-files-found: error
   windows-portable:
     needs: windows-msvc
     runs-on: windows-2022
@@ -96,7 +121,22 @@ jobs:
           if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $lock.sha256) {
             throw 'Pinned SwiftShader ZIP SHA-256 mismatch'
           }
-          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
+          $payload = Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload'
+          switch -CaseSensitive ([string]$lock.format) {
+            'portable-release-v1' {
+              # Bootstrap from a tested RavenHello release. Do not stage the old EXE.
+              $unpacked = Join-Path $env:RUNNER_TEMP 'raven-swiftshader-bootstrap'
+              Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+              New-Item -ItemType Directory -Path (Join-Path $payload 'software'), (Join-Path $payload 'licenses') -Force | Out-Null
+              Copy-Item -LiteralPath (Join-Path $unpacked 'software/libvk_swiftshader.dll') -Destination (Join-Path $payload 'software')
+              Copy-Item -LiteralPath (Join-Path $unpacked 'licenses/swiftshader') -Destination (Join-Path $payload 'licenses') -Recurse
+              Copy-Item -LiteralPath (Join-Path $unpacked 'SWIFTSHADER-SHA256SUMS.txt') -Destination (Join-Path $payload 'SHA256SUMS.txt')
+            }
+            { $_ -eq 'dependency-v1' -or [string]::IsNullOrEmpty($_) } {
+              Expand-Archive -LiteralPath $zip -DestinationPath $payload
+            }
+            default { throw 'Unknown SwiftShader package format' }
+          }
       - name: Verify SHA-256 and stage SwiftShader with licenses
         shell: pwsh
         run: ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
