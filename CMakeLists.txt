@@ -83,7 +83,7 @@ else()
   endif()
 endif()
 set(app_files "${CMAKE_CURRENT_SOURCE_DIR}/app/app.lua"
-  "${CMAKE_CURRENT_SOURCE_DIR}/app/hello.lua" "${CMAKE_CURRENT_SOURCE_DIR}/app/ui.xml")
+  "${CMAKE_CURRENT_SOURCE_DIR}/app/ui.xml")
 # Sync editable assets even when only a script/XML file changed and the EXE did not relink.
 add_custom_target(RavenHelloRuntime ALL
   COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:RavenHello>/app"
@@ -104,3 +104,25 @@ install(FILES "${raven_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME Raven-LI
 install(FILES "${raven_SOURCE_DIR}/NOTICE" "${raven_SOURCE_DIR}/THIRD_PARTY.md" DESTINATION licenses)
 install(DIRECTORY "${raven_SOURCE_DIR}/third_party/" DESTINATION licenses/raven-third-party
   FILES_MATCHING PATTERN "LICENSE*" PATTERN "OFL*")
+
+if(WIN32)
+  enable_language(CXX)
+  FetchContent_Declare(xunlei GIT_REPOSITORY https://github.com/xunlei-open/xunlei-dlsdk.git
+    GIT_TAG d876c27393439c81e80d01482b849f062909ea4d)
+  FetchContent_MakeAvailable(xunlei)
+  set(sdk "${xunlei_SOURCE_DIR}/xl-dl-cpp")
+  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(arch x64)
+  else()
+    set(arch x86)
+  endif()
+  set(prebuilt "${sdk}/prebuilt/windows-${arch}")
+  target_compile_features(RavenHello PRIVATE cxx_std_17)
+  target_compile_definitions(RavenHello PRIVATE NOMINMAX)
+  target_sources(RavenHello PRIVATE src/download/DownloadService.cpp src/download/TokenClient.cpp src/download/bridge.cpp)
+  target_include_directories(RavenHello PRIVATE "${sdk}/include")
+  target_link_libraries(RavenHello PRIVATE "${prebuilt}/lib/dk.lib" winhttp ole32 uuid)
+  add_custom_command(TARGET RavenHello POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${prebuilt}/bin/dk.dll" "$<TARGET_FILE_DIR:RavenHello>")
+  install(FILES "${prebuilt}/bin/dk.dll" DESTINATION .)
+endif()

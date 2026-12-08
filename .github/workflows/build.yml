@@ -2,8 +2,7 @@ name: Build and release RavenHello
 on:
   pull_request:
   push:
-    branches: [master]
-    tags: ['v*']
+    branches: [feature/mini-thunder]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -56,7 +55,7 @@ jobs:
             if ([BitConverter]::ToUInt32($image, $pe) -ne 0x4550 -or
                 [BitConverter]::ToUInt16($image, $pe + 4) -ne $machine) { throw "Wrong architecture: $Path" }
           }
-          foreach ($file in @('RavenHello.exe','raven.dll','lua51.dll')) { Assert-Machine "dist/$file" }
+          foreach ($file in @('RavenHello.exe','raven.dll','lua51.dll','dk.dll')) { Assert-Machine "dist/$file" }
           ./scripts/test-windows-startup.ps1 -Dist dist -WithoutSoftware
           New-Item -ItemType Directory packages | Out-Null
           Compress-Archive -Path dist/* -DestinationPath "packages/RavenHello-windows-$env:ARCH-msvc.zip"
@@ -77,10 +76,8 @@ jobs:
             if (!$text.Contains($Old)) { throw "Test fixture not found in $Name" }
             Set-Content -LiteralPath $path -Value ($text.Replace($Old, $New)) -Encoding utf8BOM -NoNewline
           }
-          Rewrite ui.xml 'Hello, Raven!' '已修改的 XML'
-          Rewrite hello.lua 'Hello from Lua!' '已修改的 Lua'
-          Rewrite app.lua 'Hello, Raven!' '已修改的 XML'
-          Rewrite app.lua 'Hello from Lua!' '已修改的 Lua'
+          Rewrite ui.xml '暂无任务' '已修改的 XML'
+          Rewrite app.lua '暂无任务' '已修改的 XML'
           ./scripts/test-windows-startup.ps1 -Dist $dist
           if ((Get-FileHash $exe).Hash -ne $before) { throw 'EXE changed during asset-only test' }
           Write-Host 'PASS: edited Lua and XML were loaded from the ZIP under a Unicode path with unchanged EXE'
@@ -153,10 +150,10 @@ jobs:
           from pathlib import Path
           import sys
           app = Path(sys.argv[1])
-          for name in ("ui.xml", "hello.lua", "app.lua"):
+          for name in ("ui.xml", "app.lua"):
               p = app / name
               original = p.read_text()
-              updated = original.replace("Hello, Raven!", "修改后的界面").replace("Hello from Lua!", "修改后的脚本")
+              updated = original.replace("暂无任务", "修改后的界面").replace("Hello from Lua!", "修改后的脚本")
               assert original != updated
               p.write_text(updated, encoding="utf-8-sig")
           PY
@@ -177,38 +174,3 @@ jobs:
           name: ${{ matrix.system }}-${{ matrix.arch }}
           path: packages/*
           if-no-files-found: error
-  release:
-    needs: [windows, unix]
-    if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
-      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.release_tag != '')
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    concurrency: release-${{ inputs.release_tag || github.ref_name }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: packages
-          merge-multiple: true
-      - name: Publish all platforms and checksums
-        working-directory: packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.release_tag || github.ref_name }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
-          if target=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>/dev/null); then
-            [[ "$target" == "$SHA" ]]
-          fi
-          files=(RavenHello-windows-{x86,x64}-{msvc,portable}.zip RavenHello-linux-x64.tar.gz RavenHello-macos-{arm64,x64}.zip)
-          sha256sum "${files[@]}" > SHA256SUMS.txt
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$SHA" --draft --title "RavenHello $TAG"               --notes "Editable LuaJIT and XML on Windows x86/x64, Linux x86-64 and macOS Apple Silicon/Intel. Windows portable editions fall back to SwiftShader. macOS bundles are not notarized."
-          fi
-          gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt --clobber
-          gh release edit "$TAG" --draft=false --latest
-          gh release view "$TAG" --json url,assets

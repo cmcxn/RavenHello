@@ -158,9 +158,10 @@ static int run(int mode, const char *png) {
     if (luaL_loadbuffer(L, (const char *)embedded_binding, sizeof embedded_binding - 1, "@raven.lua") ||
         lua_pcall(L, 0, 1, 0)) goto script_error;
     lua_setglobal(L, "raven");
-    if (!push_asset(L, PATH_STR("app/hello.lua"), "@app/hello.lua", mode) ||
-        lua_pcall(L, 0, 1, 0)) goto script_error;
-    lua_setglobal(L, "hello_click");
+#ifdef _WIN32
+    extern void register_download(lua_State *);
+    if (mode == 0) register_download(L);
+#endif
 #ifdef _WIN32
     lua_pushcfunction(L, renderer_status);
     lua_setglobal(L, "renderer_status");
@@ -184,7 +185,7 @@ script_error:
 #endif
 done:
     if (initialized) {
-        Raction_unbind("hello.run");
+
         Rshutdown();
     }
     lua_close(L);

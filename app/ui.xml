@@ -1,9 +1,20 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<Window Title="Raven Hello" Width="500" Height="300" MinWidth="420" MinHeight="250" Theme="Light">
-  <VBox Spacing="14" Slot.Padding="28" Slot.HAlign="Center" Slot.VAlign="Center">
-    <Label Text="RAVEN  /  XML + LUA" TextSize="13" Opacity="0.66" Slot.HAlign="Center"/>
-    <Label Name="message" Text="Hello, Raven!" TextSize="28" Slot.HAlign="Center"/>
-    <Label Text="Press the button to run the embedded Lua script." Slot.HAlign="Center"/>
-    <Button Name="hello" Text="Run Lua" Style="Primary" OnClicked="hello.run" Slot.HAlign="Center"/>
+<Window Title="Mini 迅雷" Width="660" Height="400" Theme="Light">
+  <VBox Spacing="14" Slot.Padding="24">
+    <Label Text="Mini 迅雷" TextSize="26"/>
+    <HBox Spacing="8">
+      <TextInput Name="url" Placeholder="输入 HTTPS 下载地址" Slot.Fill="1"/>
+      <Button Name="add" Text="新建下载" OnClicked="add"/>
+    </HBox>
+    <Label Name="status" Text="正在初始化"/>
+    <Label Name="task" Text="暂无任务" TextSize="19"/>
+    <Label Name="progress" Text=""/>
+    <HBox Spacing="8">
+      <Button Text="上一个" OnClicked="previous"/>
+      <Button Text="下一个" OnClicked="next"/>
+      <Button Name="toggle" Text="暂停 / 继续" OnClicked="toggle"/>
+      <Button Text="打开目录" OnClicked="folder"/>
+      <Button Name="remove" Text="移除记录" OnClicked="remove"/>
+    </HBox>
+    <Label Name="notice" Text=""/>
   </VBox>
 </Window>
