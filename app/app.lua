@@ -91,12 +91,13 @@ local function run()
         label("status",string.format("%s   ·   %d 项任务   %s",status,#rows,notice))
     end
     local function act(key)
+        if key=="minimize" then r.Rwindow_minimize(window); return end
+        if key=="close" or key=="exit" then r.Rwindow_close(window); return end
         if panel=="dialog" and key~="add" and key~="cancel" then return end
         if panel=="menu" and key~="menu" and key~="about" and key~="exit" then return end
         if key=="new" then panel="dialog"; label("error","")
         elseif key=="menu" then panel=panel~="menu" and "menu" or nil
         elseif key=="about" then notice="迅雷精简版 · Raven"; panel=nil
-        elseif key=="exit" then r.Rwindow_close(window)
         elseif key=="cancel" then panel=nil
         elseif key=="prev" then page=page-1
         elseif key=="next" then page=page+1
@@ -120,7 +121,7 @@ local function run()
         end
         refresh()
     end
-    local keys={"new","menu","about","exit","cancel","prev","next","clear","add"}
+    local keys={"minimize","close","new","menu","about","exit","cancel","prev","next","clear","add"}
     for i=1,5 do
         for _,name in ipairs({"toggle","copy","folder","remove"}) do table.insert(keys,name..i) end
     end

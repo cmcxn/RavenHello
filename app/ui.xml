@@ -3,6 +3,8 @@
     <Image Name="background" Slot.Position="0,0" Slot.Size="600,445" Stretch="Fill" />
     <Image Name="bird" Slot.Position="15,7" Slot.Size="47,43" Stretch="Fill" />
     <Label Name="title" Slot.Position="67,12" Slot.Size="270,32" Text="迅雷精简版" TextSize="22" />
+    <Button Name="minimize" Slot.Position="512,7" Slot.Size="40,32" Text="－" Style="Flat" OnClicked="minimize" />
+    <Button Name="close" Slot.Position="554,7" Slot.Size="40,32" Text="×" Style="Flat" OnClicked="close" />
     <Label Name="empty" Slot.Position="20,64" Slot.Size="350,30" Text="暂无任务" TextSize="13" />
     <Canvas Name="row1" Slot.Position="7,56" Slot.Size="586,58">
       <Image Name="card1" Slot.Position="0,0" Slot.Size="586,58" Stretch="Fill" />
