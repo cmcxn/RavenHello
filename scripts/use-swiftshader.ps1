@@ -1,11 +1,18 @@
 param(
   [Parameter(Mandatory)][ValidateSet('Build','Install')][string]$Mode,
-  [Parameter(Mandatory)][string]$Payload,
+  [string]$Payload,
   [string]$Dist,
   [ValidateSet('x64','x86')][string]$Architecture = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+if (!$Payload) {
+  if ($Mode -eq 'Build') { throw 'Build requires an explicit fresh payload path' }
+  $Payload = Join-Path (Split-Path -Parent $PSScriptRoot) "vendor/swiftshader/windows-$Architecture"
+  if (!(Test-Path -LiteralPath $Payload -PathType Container)) {
+    throw "Bundled SwiftShader payload unavailable: $Payload"
+  }
+}
 $recipeName = if ($Architecture -eq 'x86') { 'build-swiftshader-x86.ps1' } else { 'build-swiftshader.ps1' }
 $recipe = Join-Path $PSScriptRoot $recipeName
 # Hash the same recipe identically under Git's LF and CRLF checkout settings.

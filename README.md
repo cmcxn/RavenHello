@@ -49,6 +49,10 @@ ctest --preset headless
 
 ### Windows 软件渲染依赖
 
+仓库优先使用 `vendor/swiftshader/windows-x86` 和 `vendor/swiftshader/windows-x64` 内的预编译 DLL，按架构选择并核验 SHA-256。两套 DLL 都取自 v0.1.3 已验证的便携 Release，目录中附带许可与来源。仓库内文件存在但校验失败时，构建停止，不会自动换用其他 DLL。只有未携带该架构文件的源码副本才使用原有锁定下载或缓存构建路径。
+
+本地可用 `pwsh -File ./scripts/package-windows.ps1 -Architecture x64` 或将 `x64` 换为 `x86` 生成便携包。以 `-WithoutSoftware` 生成普通包。系统 Vulkan 与 SwiftShader 的运行时顺序不变。
+
 普通 Windows 包保持最小，只使用系统 Vulkan。绿色包额外携带从固定 SwiftShader 源码提交构建的 x64 Subzero 版 DLL，保留静态 Visual C++ 运行库和上游许可，不引入 Chrome 或额外 Vulkan loader。CI 检查直接加载入口、运行库导入、首帧和 Lua 两次点击，并报告普通 ZIP、绿色 ZIP 和裸 DLL 的字节数。
 
 CI 缓存 SwiftShader DLL、许可和校验清单。缓存键纳入 runner 镜像版本和构建脚本哈希。未命中时重编，只有 main 上通过 GUI 检查的产物才写入共享缓存。需要长期固定同一二进制时，可用 PowerShell 7 执行 `./scripts/use-swiftshader.ps1 -Mode Build -Payload <新目录>`，将通过回归的目录内容打包上传到独立版本的 GitHub Release，再提交 `scripts/swiftshader-win64.lock.json`，以 `url` 和 `sha256` 锁定 ZIP。ZIP 解包根目录须包含 `software/`、`licenses/` 和 `SHA256SUMS.txt`。校验失败会中止构建。

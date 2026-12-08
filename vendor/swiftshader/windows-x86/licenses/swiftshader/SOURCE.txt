@@ -1,0 +1,2 @@
+SwiftShader commit 391ec386e00f0918de2aff8841419bda24cdbf71 (Windows x86, Subzero)
+Source: https://github.com/google/swiftshader/tree/391ec386e00f0918de2aff8841419bda24cdbf71

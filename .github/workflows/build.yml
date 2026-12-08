@@ -92,25 +92,27 @@ jobs:
         id: swift
         shell: pwsh
         run: |
+          $bundled = Test-Path -LiteralPath vendor/swiftshader/windows-x64 -PathType Container
+          "bundled=$($bundled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           $pinned = Test-Path -LiteralPath scripts/swiftshader-win64.lock.json -PathType Leaf
           "pinned=$($pinned.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          if (!$pinned) {
+          if (!$bundled -and !$pinned) {
             if (!$env:ImageVersion) { throw 'Runner image version unavailable' }
             "image=$($env:ImageVersion)" >> $env:GITHUB_OUTPUT
           }
       - name: Restore exact SwiftShader payload
         id: swift-cache
-        if: steps.swift.outputs.pinned == 'false'
+        if: steps.swift.outputs.bundled == 'false' && steps.swift.outputs.pinned == 'false'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/raven-swiftshader-payload
           key: swiftshader-v1-windows-2022-x64-${{ steps.swift.outputs.image }}-${{ hashFiles('scripts/build-swiftshader.ps1', 'scripts/use-swiftshader.ps1') }}
       - name: Build SwiftShader on cache miss
-        if: steps.swift.outputs.pinned == 'false' && steps.swift-cache.outputs.cache-hit != 'true'
+        if: steps.swift.outputs.bundled == 'false' && steps.swift.outputs.pinned == 'false' && steps.swift-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./scripts/use-swiftshader.ps1 -Mode Build -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
       - name: Fetch versioned SwiftShader dependency when locked
-        if: steps.swift.outputs.pinned == 'true'
+        if: steps.swift.outputs.bundled == 'false' && steps.swift.outputs.pinned == 'true'
         shell: pwsh
         run: |
           $lock = Get-Content -Raw -LiteralPath scripts/swiftshader-win64.lock.json | ConvertFrom-Json
@@ -139,7 +141,13 @@ jobs:
           }
       - name: Verify SHA-256 and stage SwiftShader with licenses
         shell: pwsh
-        run: ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
+        run: |
+          if ('${{ steps.swift.outputs.bundled }}' -eq 'true') {
+            Write-Host 'Using repository SwiftShader x64'
+            ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable
+          } else {
+            ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
+          }
       - name: Check standalone Vulkan export and CRT imports
         shell: pwsh
         run: |
@@ -164,6 +172,7 @@ jobs:
         if: >-
           github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.swift.outputs.bundled == 'false' &&
           steps.swift.outputs.pinned == 'false' &&
           steps.swift-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -195,21 +204,33 @@ jobs:
         with:
           name: windows-x86-msvc
           path: packages
+      - name: Check for repository SwiftShader x86
+        id: swift
+        shell: pwsh
+        run: |
+          $bundled = Test-Path -LiteralPath vendor/swiftshader/windows-x86 -PathType Container
+          "bundled=$($bundled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - name: Restore the tested x86 SwiftShader dependency
+        if: steps.swift.outputs.bundled == 'false'
         id: swift-cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/raven-swiftshader-x86-payload
           key: swiftshader-v1-windows-2022-x86-${{ hashFiles('scripts/build-swiftshader-x86.ps1', 'scripts/use-swiftshader.ps1') }}
       - name: Build x86 SwiftShader on cache miss
-        if: steps.swift-cache.outputs.cache-hit != 'true'
+        if: steps.swift.outputs.bundled == 'false' && steps.swift-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./scripts/use-swiftshader.ps1 -Mode Build -Architecture x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
       - name: Install x86 DLL and verify software renderer and automatic retry
         shell: pwsh
         run: |
           Expand-Archive packages/RavenHello-windows-x86-msvc.zip -DestinationPath portable-x86
-          ./scripts/use-swiftshader.ps1 -Mode Install -Architecture x86 -Dist portable-x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
+          if ('${{ steps.swift.outputs.bundled }}' -eq 'true') {
+            Write-Host 'Using repository SwiftShader x86'
+            ./scripts/use-swiftshader.ps1 -Mode Install -Architecture x86 -Dist portable-x86
+          } else {
+            ./scripts/use-swiftshader.ps1 -Mode Install -Architecture x86 -Dist portable-x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
+          }
           $dll = Get-Item 'portable-x86/software/libvk_swiftshader.dll'
           $image = [IO.File]::ReadAllBytes($dll.FullName)
           $pe = [BitConverter]::ToInt32($image, 0x3c)
@@ -224,6 +245,7 @@ jobs:
         if: >-
           github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.swift.outputs.bundled == 'false' &&
           steps.swift-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
