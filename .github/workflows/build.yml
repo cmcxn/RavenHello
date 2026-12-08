@@ -138,7 +138,8 @@ jobs:
             exe="$dist/RavenHello.app/Contents/MacOS/RavenHello"
             cpu="$ARCH"
             [[ "$cpu" != x64 ]] || cpu=x86_64
-            lipo -verify_arch "$cpu" "$exe" "$(dirname "$exe")/libraven.dylib"
+            lipo "$exe" -verify_arch "$cpu"
+            lipo "$(dirname "$exe")/libraven.dylib" -verify_arch "$cpu"
           fi
           cd "$RUNNER_TEMP"
           "$exe" --self-test
