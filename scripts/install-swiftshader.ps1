@@ -1,27 +1,9 @@
 param(
-  [Parameter(Mandatory)][ValidateSet('Build','Install')][string]$Mode,
-  [string]$Payload,
-  [string]$Dist,
-  [ValidateSet('x64','x86')][string]$Architecture = 'x64'
+  [Parameter(Mandatory)][string]$Dist,
+  [Parameter(Mandatory)][ValidateSet('x86','x64')][string]$Architecture
 )
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
-if (!$Payload) {
-  if ($Mode -eq 'Build') { throw 'Build requires an explicit fresh payload path' }
-  $Payload = Join-Path (Split-Path -Parent $PSScriptRoot) "vendor/swiftshader/windows-$Architecture"
-  if (!(Test-Path -LiteralPath $Payload -PathType Container)) {
-    throw "Bundled SwiftShader payload unavailable: $Payload"
-  }
-}
-$recipeName = if ($Architecture -eq 'x86') { 'build-swiftshader-x86.ps1' } else { 'build-swiftshader.ps1' }
-$recipe = Join-Path $PSScriptRoot $recipeName
-# Hash the same recipe identically under Git's LF and CRLF checkout settings.
-$recipeText = [IO.File]::ReadAllText($recipe).Replace("`r`n", "`n")
-function Get-RecipeHash([string]$Text) {
-  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
-}
-$recipeHash = Get-RecipeHash $recipeText
-$legacyRecipeHash = Get-RecipeHash ($recipeText.Replace("`n", "`r`n"))
+$Payload = Join-Path (Split-Path -Parent $PSScriptRoot) "vendor/swiftshader/windows-$Architecture"
 $manifestName = 'SHA256SUMS.txt'
 function Get-Inventory([string]$Root) {
   $rootPath = (Resolve-Path -LiteralPath $Root).Path
@@ -55,16 +37,6 @@ function Assert-Payload([string]$Root) {
   $actual = (Get-Inventory $Root) -join "`n"
   $expected = (Get-Content -LiteralPath (Join-Path $Root $manifestName)) -join "`n"
   if ($actual -cne $expected) { throw 'SwiftShader SHA-256 inventory mismatch' }
-  $recorded = (Get-Content -Raw -LiteralPath (Join-Path $Root 'licenses/swiftshader/RECIPE-SHA256.txt')).Trim()
-  if ($recorded -cne $recipeHash -and $recorded -cne $legacyRecipeHash) { throw 'SwiftShader build recipe mismatch' }
-}
-if ($Mode -eq 'Build') {
-  if (Test-Path -LiteralPath $Payload) { throw 'Build requires a fresh SwiftShader payload path' }
-  & $recipe -Dist $Payload
-  Set-Content -LiteralPath (Join-Path $Payload 'licenses/swiftshader/RECIPE-SHA256.txt') -Value $recipeHash -Encoding ascii
-  Get-Inventory $Payload | Set-Content -LiteralPath (Join-Path $Payload $manifestName) -Encoding utf8
-  Assert-Payload $Payload
-  return
 }
 if (!$Dist -or !(Test-Path -LiteralPath $Dist -PathType Container)) { throw 'Missing app distribution directory' }
 Assert-Payload $Payload
