@@ -1,11 +1,13 @@
 param(
   [Parameter(Mandatory)][ValidateSet('Build','Install')][string]$Mode,
   [Parameter(Mandatory)][string]$Payload,
-  [string]$Dist
+  [string]$Dist,
+  [ValidateSet('x64','x86')][string]$Architecture = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$recipe = Join-Path $PSScriptRoot 'build-swiftshader.ps1'
+$recipeName = if ($Architecture -eq 'x86') { 'build-swiftshader-x86.ps1' } else { 'build-swiftshader.ps1' }
+$recipe = Join-Path $PSScriptRoot $recipeName
 # Hash the same recipe identically under Git's LF and CRLF checkout settings.
 $recipeText = [IO.File]::ReadAllText($recipe).Replace("`r`n", "`n")
 function Get-RecipeHash([string]$Text) {

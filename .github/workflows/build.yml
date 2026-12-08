@@ -185,6 +185,56 @@ jobs:
           name: windows-x64-portable
           path: RavenHello-windows-x64-portable.zip
           if-no-files-found: error
+  windows-portable-x86:
+    needs: windows-x86
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x86-msvc
+          path: packages
+      - name: Restore the tested x86 SwiftShader dependency
+        id: swift-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/raven-swiftshader-x86-payload
+          key: swiftshader-v1-windows-2022-x86-${{ hashFiles('scripts/build-swiftshader-x86.ps1', 'scripts/use-swiftshader.ps1') }}
+      - name: Build x86 SwiftShader on cache miss
+        if: steps.swift-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/use-swiftshader.ps1 -Mode Build -Architecture x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
+      - name: Install x86 DLL and verify software renderer and automatic retry
+        shell: pwsh
+        run: |
+          Expand-Archive packages/RavenHello-windows-x86-msvc.zip -DestinationPath portable-x86
+          ./scripts/use-swiftshader.ps1 -Mode Install -Architecture x86 -Dist portable-x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
+          $dll = Get-Item 'portable-x86/software/libvk_swiftshader.dll'
+          $image = [IO.File]::ReadAllBytes($dll.FullName)
+          $pe = [BitConverter]::ToInt32($image, 0x3c)
+          if ([BitConverter]::ToUInt32($image, $pe) -ne 0x4550 -or
+              [BitConverter]::ToUInt16($image, $pe + 4) -ne 0x14c -or
+              [BitConverter]::ToUInt16($image, $pe + 24) -ne 0x10b) {
+            throw 'Expected a native x86 PE32 SwiftShader DLL'
+          }
+          ./scripts/test-windows-startup.ps1 -Dist portable-x86
+          "x86 SwiftShader DLL: $($dll.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
+      - name: Save tested x86 dependency on main
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.swift-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/raven-swiftshader-x86-payload
+          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
+      - run: Compress-Archive -Path portable-x86/* -DestinationPath RavenHello-windows-x86-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86-portable
+          path: RavenHello-windows-x86-portable.zip
+          if-no-files-found: error
   macos-universal:
     runs-on: macos-15
     steps:
