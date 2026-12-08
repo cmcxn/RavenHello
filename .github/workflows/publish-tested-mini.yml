@@ -34,5 +34,5 @@ jobs:
             cp "${src[0]}" "MiniThunder-$file"
           done
           sha256sum MiniThunder-* > SHA256SUMS.txt
-          gh release create "$TAG" MiniThunder-* SHA256SUMS.txt --target "$SOURCE_SHA" --latest=false --title 'Mini 迅雷 0.1.0' --notes 'Windows x86 / x64 含迅雷 SDK，真实下载需配置自己的开放平台凭据。推荐 portable 包，系统 Vulkan 启动失败时自动尝试 SwiftShader。Linux 和 macOS 提供界面预览。自动化测试使用模拟下载任务。'
+          gh release create "$TAG" MiniThunder-* SHA256SUMS.txt --target "$GITHUB_SHA" --latest=false --title 'Mini 迅雷 0.1.0' --notes 'Windows x86 / x64 含迅雷 SDK，真实下载需配置自己的开放平台凭据。推荐 portable 包，系统 Vulkan 启动失败时自动尝试 SwiftShader。Linux 和 macOS 提供界面预览。自动化测试使用模拟下载任务。'
           test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 8
