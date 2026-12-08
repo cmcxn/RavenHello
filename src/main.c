@@ -175,7 +175,8 @@ static int run(int mode, const char *png) {
 #endif
     if (!push_asset(L, PATH_STR("app/ui.xml"), NULL, mode)) goto done;
     if (png) lua_pushstring(L, png); else lua_pushnil(L);
-    if (lua_pcall(L, 4, 1, 0) || !lua_isnumber(L, -1)) goto script_error;
+    if (!push_asset(L, PATH_STR("app/skin.png"), NULL, mode)) goto done;
+    if (lua_pcall(L, 5, 1, 0) || !lua_isnumber(L, -1)) goto script_error;
     rc = (int)lua_tointeger(L, -1);
     goto done;
 script_error:

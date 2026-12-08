@@ -19,6 +19,7 @@ static int snapshot(lua_State* L) {
     for (const auto& t : view.tasks) {
         lua_newtable(L);
         lua_pushstring(L, std::to_string(t.id).c_str()); lua_setfield(L,-2,"id");
+        lua_pushstring(L, t.url.c_str()); lua_setfield(L,-2,"url");
         lua_pushstring(L, t.name.c_str()); lua_setfield(L,-2,"name");
         lua_pushinteger(L,t.state); lua_setfield(L,-2,"state");
         lua_pushnumber(L,t.downloaded); lua_setfield(L,-2,"bytes");
@@ -30,7 +31,7 @@ static int snapshot(lua_State* L) {
     return 2;
 }
 static int add(lua_State* L) {
-    lua_pushboolean(L,service().AddTask(luaL_checkstring(L,1),""));
+    lua_pushboolean(L,service().AddTask(luaL_checkstring(L,1),luaL_optstring(L,2,"")));
     return 1;
 }
 static int command(lua_State* L) {

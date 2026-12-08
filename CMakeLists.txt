@@ -82,7 +82,7 @@ else()
     set_target_properties(RavenHello PROPERTIES INSTALL_RPATH "$ORIGIN")
   endif()
 endif()
-set(app_files "${CMAKE_CURRENT_SOURCE_DIR}/app/app.lua"
+set(app_files "${CMAKE_CURRENT_SOURCE_DIR}/app/skin.png" "${CMAKE_CURRENT_SOURCE_DIR}/app/app.lua"
   "${CMAKE_CURRENT_SOURCE_DIR}/app/ui.xml")
 # Sync editable assets even when only a script/XML file changed and the EXE did not relink.
 add_custom_target(RavenHelloRuntime ALL

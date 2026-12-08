@@ -1,20 +1,85 @@
-<Window Title="Mini 迅雷" Width="660" Height="400" Theme="Light">
-  <VBox Spacing="14" Slot.Padding="24">
-    <Label Text="Mini 迅雷" TextSize="26"/>
-    <HBox Spacing="8">
-      <TextInput Name="url" Placeholder="输入 HTTPS 下载地址" Slot.Fill="1"/>
-      <Button Name="add" Text="新建下载" OnClicked="add"/>
-    </HBox>
-    <Label Name="status" Text="正在初始化"/>
-    <Label Name="task" Text="暂无任务" TextSize="19"/>
-    <Label Name="progress" Text=""/>
-    <HBox Spacing="8">
-      <Button Text="上一个" OnClicked="previous"/>
-      <Button Text="下一个" OnClicked="next"/>
-      <Button Name="toggle" Text="暂停 / 继续" OnClicked="toggle"/>
-      <Button Text="打开目录" OnClicked="folder"/>
-      <Button Name="remove" Text="移除记录" OnClicked="remove"/>
-    </HBox>
-    <Label Name="notice" Text=""/>
-  </VBox>
+<Window Title="迅雷精简版" Width="600" Height="445" Resizable="false" Theme="Light">
+  <Canvas>
+    <Image Name="background" Slot.Position="0,0" Slot.Size="600,445" Stretch="Fill" />
+    <Image Name="bird" Slot.Position="15,7" Slot.Size="47,43" Stretch="Fill" />
+    <Label Name="title" Slot.Position="67,12" Slot.Size="270,32" Text="迅雷精简版" TextSize="22" />
+    <Label Name="empty" Slot.Position="20,64" Slot.Size="350,30" Text="暂无任务" TextSize="13" />
+    <Canvas Name="row1" Slot.Position="7,56" Slot.Size="586,58">
+      <Image Name="card1" Slot.Position="0,0" Slot.Size="586,58" Stretch="Fill" />
+      <Image Name="ring1" Slot.Position="8,7" Slot.Size="44,44" Stretch="Fill" />
+      <Label Name="pct1" Slot.Position="8,20" Slot.Size="44,20" Text="" TextSize="11" TextAlign="Center" />
+      <Label Name="name1" Slot.Position="58,4" Slot.Size="269,26" Text="" TextSize="15" />
+      <Label Name="detail1" Slot.Position="58,30" Slot.Size="292,20" Text="" TextSize="11" Color="#576c80" />
+      <Button Name="toggle1" Slot.Position="351,12" Slot.Size="54,30" Text="暂停" Style="Flat" OnClicked="toggle1" />
+      <Button Name="copy1" Slot.Position="405,12" Slot.Size="74,30" Text="复制链接" Style="Flat" OnClicked="copy1" />
+      <Button Name="folder1" Slot.Position="479,12" Slot.Size="63,30" Text="目录" Style="Flat" OnClicked="folder1" />
+      <Button Name="remove1" Slot.Position="544,12" Slot.Size="38,30" Text="×" Style="Flat" OnClicked="remove1" />
+    </Canvas>
+    <Canvas Name="row2" Slot.Position="7,118" Slot.Size="586,58">
+      <Image Name="card2" Slot.Position="0,0" Slot.Size="586,58" Stretch="Fill" />
+      <Image Name="ring2" Slot.Position="8,7" Slot.Size="44,44" Stretch="Fill" />
+      <Label Name="pct2" Slot.Position="8,20" Slot.Size="44,20" Text="" TextSize="11" TextAlign="Center" />
+      <Label Name="name2" Slot.Position="58,4" Slot.Size="269,26" Text="" TextSize="15" />
+      <Label Name="detail2" Slot.Position="58,30" Slot.Size="292,20" Text="" TextSize="11" Color="#576c80" />
+      <Button Name="toggle2" Slot.Position="351,12" Slot.Size="54,30" Text="暂停" Style="Flat" OnClicked="toggle2" />
+      <Button Name="copy2" Slot.Position="405,12" Slot.Size="74,30" Text="复制链接" Style="Flat" OnClicked="copy2" />
+      <Button Name="folder2" Slot.Position="479,12" Slot.Size="63,30" Text="目录" Style="Flat" OnClicked="folder2" />
+      <Button Name="remove2" Slot.Position="544,12" Slot.Size="38,30" Text="×" Style="Flat" OnClicked="remove2" />
+    </Canvas>
+    <Canvas Name="row3" Slot.Position="7,180" Slot.Size="586,58">
+      <Image Name="card3" Slot.Position="0,0" Slot.Size="586,58" Stretch="Fill" />
+      <Image Name="ring3" Slot.Position="8,7" Slot.Size="44,44" Stretch="Fill" />
+      <Label Name="pct3" Slot.Position="8,20" Slot.Size="44,20" Text="" TextSize="11" TextAlign="Center" />
+      <Label Name="name3" Slot.Position="58,4" Slot.Size="269,26" Text="" TextSize="15" />
+      <Label Name="detail3" Slot.Position="58,30" Slot.Size="292,20" Text="" TextSize="11" Color="#576c80" />
+      <Button Name="toggle3" Slot.Position="351,12" Slot.Size="54,30" Text="暂停" Style="Flat" OnClicked="toggle3" />
+      <Button Name="copy3" Slot.Position="405,12" Slot.Size="74,30" Text="复制链接" Style="Flat" OnClicked="copy3" />
+      <Button Name="folder3" Slot.Position="479,12" Slot.Size="63,30" Text="目录" Style="Flat" OnClicked="folder3" />
+      <Button Name="remove3" Slot.Position="544,12" Slot.Size="38,30" Text="×" Style="Flat" OnClicked="remove3" />
+    </Canvas>
+    <Canvas Name="row4" Slot.Position="7,242" Slot.Size="586,58">
+      <Image Name="card4" Slot.Position="0,0" Slot.Size="586,58" Stretch="Fill" />
+      <Image Name="ring4" Slot.Position="8,7" Slot.Size="44,44" Stretch="Fill" />
+      <Label Name="pct4" Slot.Position="8,20" Slot.Size="44,20" Text="" TextSize="11" TextAlign="Center" />
+      <Label Name="name4" Slot.Position="58,4" Slot.Size="269,26" Text="" TextSize="15" />
+      <Label Name="detail4" Slot.Position="58,30" Slot.Size="292,20" Text="" TextSize="11" Color="#576c80" />
+      <Button Name="toggle4" Slot.Position="351,12" Slot.Size="54,30" Text="暂停" Style="Flat" OnClicked="toggle4" />
+      <Button Name="copy4" Slot.Position="405,12" Slot.Size="74,30" Text="复制链接" Style="Flat" OnClicked="copy4" />
+      <Button Name="folder4" Slot.Position="479,12" Slot.Size="63,30" Text="目录" Style="Flat" OnClicked="folder4" />
+      <Button Name="remove4" Slot.Position="544,12" Slot.Size="38,30" Text="×" Style="Flat" OnClicked="remove4" />
+    </Canvas>
+    <Canvas Name="row5" Slot.Position="7,304" Slot.Size="586,58">
+      <Image Name="card5" Slot.Position="0,0" Slot.Size="586,58" Stretch="Fill" />
+      <Image Name="ring5" Slot.Position="8,7" Slot.Size="44,44" Stretch="Fill" />
+      <Label Name="pct5" Slot.Position="8,20" Slot.Size="44,20" Text="" TextSize="11" TextAlign="Center" />
+      <Label Name="name5" Slot.Position="58,4" Slot.Size="269,26" Text="" TextSize="15" />
+      <Label Name="detail5" Slot.Position="58,30" Slot.Size="292,20" Text="" TextSize="11" Color="#576c80" />
+      <Button Name="toggle5" Slot.Position="351,12" Slot.Size="54,30" Text="暂停" Style="Flat" OnClicked="toggle5" />
+      <Button Name="copy5" Slot.Position="405,12" Slot.Size="74,30" Text="复制链接" Style="Flat" OnClicked="copy5" />
+      <Button Name="folder5" Slot.Position="479,12" Slot.Size="63,30" Text="目录" Style="Flat" OnClicked="folder5" />
+      <Button Name="remove5" Slot.Position="544,12" Slot.Size="38,30" Text="×" Style="Flat" OnClicked="remove5" />
+    </Canvas>
+    <Label Name="status" Slot.Position="18,369" Slot.Size="454,26" Text="" TextSize="12" />
+    <Button Name="prev" Slot.Position="470,369" Slot.Size="57,26" Text="‹ 上页" Style="Flat" OnClicked="prev" />
+    <Button Name="next" Slot.Position="529,369" Slot.Size="61,26" Text="下页 ›" Style="Flat" OnClicked="next" />
+    <Button Name="clear" Slot.Position="8,404" Slot.Size="100,35" Text="清空已完成" Style="Flat" OnClicked="clear" />
+    <Button Name="new" Slot.Position="388,404" Slot.Size="116,35" Text="＋ 新建任务" Style="Flat" OnClicked="new" />
+    <Button Name="menu" Slot.Position="510,404" Slot.Size="83,35" Text="菜单 ▾" Style="Flat" OnClicked="menu" />
+    <Canvas Name="dialog" Slot.Position="84,124" Slot.Size="432,190">
+      <Image Name="panel" Slot.Position="0,0" Slot.Size="432,190" Stretch="Fill" />
+      <Label Name="heading" Slot.Position="17,9" Slot.Size="300,30" Text="新建下载任务" TextSize="17" />
+      <Label Name="urlLabel" Slot.Position="16,48" Slot.Size="78,26" Text="下载链接" TextSize="13" />
+      <TextInput Name="url" Slot.Position="95,48" Slot.Size="315,26" Placeholder="https://" />
+      <Label Name="pathLabel" Slot.Position="16,86" Slot.Size="78,26" Text="保存位置" TextSize="13" />
+      <TextInput Name="path" Slot.Position="95,86" Slot.Size="315,26" Placeholder="默认下载目录" />
+      <Label Name="error" Slot.Position="18,118" Slot.Size="385,24" Text="" TextSize="13" Color="#a43a38" />
+      <Button Name="cancel" Slot.Position="252,148" Slot.Size="72,30" Text="取消" Style="Flat" OnClicked="cancel" />
+      <Button Name="add" Slot.Position="325,148" Slot.Size="91,30" Text="开始下载" Style="Flat" OnClicked="add" />
+    </Canvas>
+    <Canvas Name="menuPanel" Slot.Position="390,307" Slot.Size="198,90">
+      <Image Name="menuBg" Slot.Position="0,0" Slot.Size="198,90" Stretch="Fill" />
+      <Button Name="about" Slot.Position="8,6" Slot.Size="181,34" Text="关于迅雷精简版" Style="Flat" OnClicked="about" />
+      <Button Name="exit" Slot.Position="8,46" Slot.Size="181,33" Text="退出" Style="Flat" OnClicked="exit" />
+    </Canvas>
+  </Canvas>
 </Window>
