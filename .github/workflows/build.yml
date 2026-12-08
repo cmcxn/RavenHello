@@ -174,3 +174,34 @@ jobs:
           name: ${{ matrix.system }}-${{ matrix.arch }}
           path: packages/*
           if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/feature/mini-thunder' && ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release mini-thunder-v')) || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'mini-thunder-v')))
+    needs: [windows, unix]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_REQUEST: ${{ inputs.release_tag || github.event.head_commit.message }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish verified platform packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=${RELEASE_REQUEST#Release }
+          [[ "$tag" =~ ^mini-thunder-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd packages
+          assets=()
+          for file in windows-{x86,x64}-{msvc,portable}.zip linux-x64.tar.gz macos-{arm64,x64}.zip; do
+            test -s "RavenHello-$file"
+            mv "RavenHello-$file" "MiniThunder-$file"
+            assets+=("MiniThunder-$file")
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          gh release create "$tag" "${assets[@]}" SHA256SUMS.txt --target "$GITHUB_SHA" --latest=false --title "Mini 迅雷 ${tag#mini-thunder-v}" --notes 'Windows x86 / x64 含迅雷 SDK，真实下载需配置自己的开放平台凭据。推荐 portable 包，系统 Vulkan 启动失败时自动尝试 SwiftShader。Linux 和 macOS 提供界面预览。自动化测试使用模拟下载任务。'
