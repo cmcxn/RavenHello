@@ -53,6 +53,10 @@ ctest --preset headless
 
 CI 缓存 SwiftShader DLL、许可和校验清单。缓存键纳入 runner 镜像版本和构建脚本哈希。未命中时重编，只有 main 上通过 GUI 检查的产物才写入共享缓存。需要长期固定同一二进制时，可用 PowerShell 7 执行 `./scripts/use-swiftshader.ps1 -Mode Build -Payload <新目录>`，将通过回归的目录内容打包上传到独立版本的 GitHub Release，再提交 `scripts/swiftshader-win64.lock.json`，以 `url` 和 `sha256` 锁定 ZIP。ZIP 解包根目录须包含 `software/`、`licenses/` 和 `SHA256SUMS.txt`。校验失败会中止构建。
 
+当前 x64 依赖锁定到 v0.1.2 绿色包的 SHA-256。CI 只提取 SwiftShader DLL、许可证和校验清单，不复用其中旧版 RavenHello.exe。修改 SwiftShader 的源码提交或编译配方时，需构建并验证新的依赖包，再更新锁文件。
+
+Windows x86 验证任务生成 `windows-x86-msvc` CI 工件，检查 PE32/i386、XML/Lua 自测和缺少渲染器时的退出路径。它使用系统提供的 32 位 Vulkan loader 和驱动，不附带软件渲染 DLL，也暂不进入正式发布资产。Windows x64 CI 上的 WoW64 验证不等同于原生 32 位 Windows 图形驱动验证。
+
 ## 验证记录
 
 | 环节 | 结果 |

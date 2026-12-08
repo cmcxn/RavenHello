@@ -6,7 +6,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $recipe = Join-Path $PSScriptRoot 'build-swiftshader.ps1'
-$recipeHash = (Get-FileHash -LiteralPath $recipe -Algorithm SHA256).Hash
+# Hash the same recipe identically under Git's LF and CRLF checkout settings.
+$recipeText = [IO.File]::ReadAllText($recipe).Replace("`r`n", "`n")
+function Get-RecipeHash([string]$Text) {
+  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
+}
+$recipeHash = Get-RecipeHash $recipeText
+$legacyRecipeHash = Get-RecipeHash ($recipeText.Replace("`n", "`r`n"))
 $manifestName = 'SHA256SUMS.txt'
 function Get-Inventory([string]$Root) {
   $rootPath = (Resolve-Path -LiteralPath $Root).Path
@@ -41,7 +47,7 @@ function Assert-Payload([string]$Root) {
   $expected = (Get-Content -LiteralPath (Join-Path $Root $manifestName)) -join "`n"
   if ($actual -cne $expected) { throw 'SwiftShader SHA-256 inventory mismatch' }
   $recorded = (Get-Content -Raw -LiteralPath (Join-Path $Root 'licenses/swiftshader/RECIPE-SHA256.txt')).Trim()
-  if ($recorded -cne $recipeHash) { throw 'SwiftShader build recipe mismatch' }
+  if ($recorded -cne $recipeHash -and $recorded -cne $legacyRecipeHash) { throw 'SwiftShader build recipe mismatch' }
 }
 if ($Mode -eq 'Build') {
   if (Test-Path -LiteralPath $Payload) { throw 'Build requires a fresh SwiftShader payload path' }
