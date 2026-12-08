@@ -19,6 +19,7 @@
 typedef wchar_t PathChar;
 #else
 #include <unistd.h>
+#include <dlfcn.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -144,12 +145,14 @@ static int run(int mode, const char *png) {
     initialized = 1;
     luaL_openlibs(L);
 #ifndef _WIN32
-    /* Load exactly the shared library that comes with this executable. */
-    char raven_library[32768];
-    if (executable_dir_length + sizeof(RAVEN_SHARED_NAME) > sizeof(raven_library)) goto done;
-    memcpy(raven_library, executable_path, executable_dir_length);
-    strcpy(raven_library + executable_dir_length, RAVEN_SHARED_NAME);
-    lua_pushstring(L, raven_library);
+    /* Reuse the image already linked by the C host, not a second copy from the build tree. */
+    Dl_info raven_info;
+    void *raven_init = dlsym(RTLD_DEFAULT, "Rinit_ex");
+    if (!raven_init || !dladdr(raven_init, &raven_info) || !raven_info.dli_fname) {
+        fputs("Could not locate the loaded Raven library.\n", stderr);
+        goto done;
+    }
+    lua_pushstring(L, raven_info.dli_fname);
     lua_setglobal(L, "raven_library_path");
 #endif
     if (luaL_loadbuffer(L, (const char *)embedded_binding, sizeof embedded_binding - 1, "@raven.lua") ||
