@@ -3,6 +3,7 @@
 #include <lauxlib.h>
 #include <lualib.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -11,9 +12,6 @@
 #include <wchar.h>
 #endif
 
-#include "ui.h"
-#include "hello.h"
-#include "app.h"
 #include "binding.h"
 
 enum { HELLO_GUI = 0, HELLO_SELF_TEST, HELLO_GUI_TEST, HELLO_RENDER_TEST };
@@ -28,6 +26,7 @@ static int software_mode, pretend_no_system_driver, backend_error;
 static volatile LONG presented;
 static wchar_t executable_path[32768];
 static wchar_t software_path[32768];
+static size_t executable_dir_length;
 
 static void* __cdecl ravenhello_open_vulkan(void) {
     if (software_mode) {
@@ -59,12 +58,44 @@ static int renderer_status(lua_State *L) {
     return 3;
 }
 
-static int run(int mode, const char *unused) {
+/* Asset paths are based on the executable, not the shell's working directory. */
+static int push_asset(lua_State *L, const wchar_t *relative, const char *chunk, int mode) {
+    static wchar_t path[32768];
+    FILE *file = NULL;
+    char *bytes = NULL;
+    long size;
+    int ok = 0;
+    size_t skip;
+    if (executable_dir_length + wcslen(relative) + 1 > ARRAYSIZE(path)) return 0;
+    memcpy(path, executable_path, executable_dir_length * sizeof(wchar_t));
+    wcscpy(path + executable_dir_length, relative);
+    if (_wfopen_s(&file, path, L"rb") || !file) goto done;
+    if (fseek(file, 0, SEEK_END) || (size = ftell(file)) < 0 || size > 16 * 1024 * 1024 ||
+        fseek(file, 0, SEEK_SET)) goto done;
+    bytes = malloc((size_t)size + 1);
+    if (!bytes || fread(bytes, 1, (size_t)size, file) != (size_t)size) goto done;
+    skip = size >= 3 && memcmp(bytes, "\xef\xbb\xbf", 3) == 0 ? 3 : 0;
+    if (chunk)
+        ok = luaL_loadbuffer(L, bytes + skip, (size_t)size - skip, chunk) == 0;
+    else {
+        lua_pushlstring(L, bytes + skip, (size_t)size - skip);
+        ok = 1;
+    }
+done:
+    if (!ok) {
+        OutputDebugStringW(path);
+        if (mode == HELLO_GUI) MessageBoxW(NULL, path, L"Cannot read or parse application file", MB_ICONERROR);
+    }
+    free(bytes);
+    if (file) fclose(file);
+    return ok;
+}
+
+static int run(int mode) {
     int rc = HELLO_FAILED;
     int initialized = 0;
     RInitDesc init = {0};
     lua_State *L = luaL_newstate();
-    (void)unused;
     if (!L) return rc;
     init.app_name = "RavenHello LuaJIT";
     init.worker_threads = 2;
@@ -87,15 +118,15 @@ static int run(int mode, const char *unused) {
     if (luaL_loadbuffer(L, (const char *)embedded_binding, sizeof embedded_binding - 1, "@raven.lua") ||
         lua_pcall(L, 0, 1, 0)) goto script_error;
     lua_setglobal(L, "raven");
-    if (luaL_loadbuffer(L, (const char *)embedded_hello, sizeof embedded_hello - 1, "@hello.lua") ||
+    if (!push_asset(L, L"app\\hello.lua", "@app/hello.lua", mode) ||
         lua_pcall(L, 0, 1, 0)) goto script_error;
     lua_setglobal(L, "hello_click");
     lua_pushcfunction(L, renderer_status);
     lua_setglobal(L, "renderer_status");
-    if (luaL_loadbuffer(L, (const char *)embedded_app, sizeof embedded_app - 1, "@app.lua")) goto script_error;
+    if (!push_asset(L, L"app\\app.lua", "@app/app.lua", mode)) goto script_error;
     lua_pushinteger(L, mode);
     lua_pushboolean(L, software_mode);
-    lua_pushlstring(L, (const char *)embedded_ui, sizeof embedded_ui - 1);
+    if (!push_asset(L, L"app\\ui.xml", NULL, mode)) goto done;
     if (lua_pcall(L, 3, 1, 0) || !lua_isnumber(L, -1)) goto script_error;
     rc = (int)lua_tointeger(L, -1);
     goto done;
@@ -120,6 +151,7 @@ static int get_paths(void) {
     const wchar_t suffix[] = L"software\\libvk_swiftshader.dll";
     if (!slash) return 0;
     size_t parent_size = (size_t)(slash - executable_path) + 1;
+    executable_dir_length = parent_size;
     if (parent_size + ARRAYSIZE(suffix) > ARRAYSIZE(software_path)) return 0;
     memcpy(software_path, executable_path, parent_size * sizeof(wchar_t));
     memcpy(software_path + parent_size, suffix, sizeof(suffix));
@@ -165,13 +197,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR line, int show) {
     if (!valid || (software && system_only) || (simulate && (software || system_only || mode != HELLO_GUI_TEST)))
         return 2;
 #if defined(MINI_HEADLESS_BUILD)
-    return run(mode, NULL);
+    return run(mode);
 #else
-    if (mode == HELLO_SELF_TEST) return run(mode, NULL);
     if (!get_paths()) return HELLO_FAILED;
+    if (mode == HELLO_SELF_TEST) return run(mode);
     software_mode = software;
     pretend_no_system_driver = simulate;
-    int rc = run(mode, NULL);
+    int rc = run(mode);
     if (rc == HELLO_GRAPHICS_UNAVAILABLE && !software && !system_only) {
         if (GetFileAttributesW(software_path) != INVALID_FILE_ATTRIBUTES) {
             OutputDebugStringA("RavenHello: falling back to SwiftShader\n");

@@ -5,8 +5,8 @@ include(CTest)
 if(NOT WIN32 OR NOT MSVC)
   message(FATAL_ERROR "This POC targets Windows MSVC x86/x64")
 endif()
-set(LUAJIT_ROOT "" CACHE PATH "LuaJIT source tree built using msvcbuild.bat static")
-if(NOT EXISTS "${LUAJIT_ROOT}/src/lua51.lib")
+set(LUAJIT_ROOT "" CACHE PATH "LuaJIT source tree built using msvcbuild.bat DLL mode")
+if(NOT EXISTS "${LUAJIT_ROOT}/src/lua51.lib" OR NOT EXISTS "${LUAJIT_ROOT}/src/lua51.dll")
   message(FATAL_ERROR "Build the matching LuaJIT architecture first and set LUAJIT_ROOT")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
@@ -37,20 +37,27 @@ function(embed name input)
     "static const unsigned char embedded_${name}[] = {${hex}0};\n")
 endfunction()
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
-embed(ui "${CMAKE_CURRENT_SOURCE_DIR}/../assets/ui.xml")
-embed(hello "${CMAKE_CURRENT_SOURCE_DIR}/../assets/hello.lua")
-embed(app "${CMAKE_CURRENT_SOURCE_DIR}/app.lua")
 embed(binding "${raven_SOURCE_DIR}/bindings/luajit/raven.lua")
 add_executable(RavenHello WIN32 host.c)
 set_target_properties(RavenHello PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
 target_compile_options(RavenHello PRIVATE /utf-8)
+target_compile_definitions(RavenHello PRIVATE LUA_BUILD_AS_DLL)
 target_include_directories(RavenHello PRIVATE "${LUAJIT_ROOT}/src" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(RavenHello PRIVATE raven::raven shell32 "${LUAJIT_ROOT}/src/lua51.lib")
-add_custom_command(TARGET RavenHello POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-  "$<TARGET_FILE:raven>" "$<TARGET_FILE_DIR:RavenHello>")
+set(app_files "${CMAKE_CURRENT_SOURCE_DIR}/app.lua" "${CMAKE_CURRENT_SOURCE_DIR}/../assets/hello.lua"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../assets/ui.xml")
+# Sync editable assets even when only a script/XML file changed and the EXE did not relink.
+add_custom_target(RavenHelloRuntime ALL
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:RavenHello>/app"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${app_files} "$<TARGET_FILE_DIR:RavenHello>/app"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:raven>"
+    "${LUAJIT_ROOT}/src/lua51.dll" "$<TARGET_FILE_DIR:RavenHello>"
+  DEPENDS RavenHello VERBATIM)
 add_test(NAME jit_xml_lua COMMAND RavenHello --self-test)
 set_tests_properties(jit_xml_lua PROPERTIES TIMEOUT 20)
 install(TARGETS RavenHello raven RUNTIME DESTINATION .)
+install(FILES "${LUAJIT_ROOT}/src/lua51.dll" DESTINATION .)
+install(FILES ${app_files} DESTINATION app)
 install(FILES "${LUAJIT_ROOT}/COPYRIGHT" DESTINATION licenses RENAME LuaJIT-COPYRIGHT.txt)
 install(FILES "${raven_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME Raven-LICENSE.txt)
 install(FILES "${raven_SOURCE_DIR}/NOTICE" "${raven_SOURCE_DIR}/THIRD_PARTY.md" DESTINATION licenses)
