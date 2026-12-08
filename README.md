@@ -12,10 +12,10 @@
 
 ### Windows 虚拟机或无 Vulkan 驱动
 
-下载 RavenHello-windows-x64-portable.zip，完整解压后双击 RavenHello.exe。
+下载与系统架构匹配的绿色包（32 位用 `RavenHello-windows-x86-portable.zip`，64 位用 `RavenHello-windows-x64-portable.zip`），完整解压后双击 RavenHello.exe。
 它先尝试系统 Vulkan。初始化或首帧失败时，自动以软件模式启动同一个 EXE，加载
 software/libvk_swiftshader.dll。软件模式使用随包提供、从 SwiftShader 上游源码构建的
-x64 CPU 渲染器，不需要 Chrome、Vulkan SDK、管理员权限或设置环境变量。
+对应架构的 CPU 渲染器，不需要 Chrome、Vulkan SDK、管理员权限或设置环境变量。
 窗口标题会标出 System Vulkan 或 SwiftShader (CPU)，一次启动最多自动重试一次。
 
 普通 MSVC/MinGW 包不带软件渲染器。用于诊断时，可以给 EXE 加
@@ -45,7 +45,7 @@ ctest --preset headless
 
 ## GitHub Actions 与发布
 
-推送到 `main` 会构建各平台及 Windows 绿色兼容包。推送版本标签（例如 `v0.1.0`），或在 Actions 中从 `main` 手动运行并填写 `release_tag`，构建和测试全部通过才会发布 Release。下载项包含 Linux x64、Windows x64 MSVC、Windows x64 MinGW、Windows x64 绿色兼容版、macOS Universal 和 SHA-256 校验文件。Linux 会做无显示测试和 Vulkan 离屏渲染，MSVC 和 macOS 会做无显示测试，macOS 还会检查两个架构切片。
+推送到 `main` 会构建各平台及 Windows 绿色兼容包。推送版本标签（例如 `v0.1.0`），或在 Actions 中从 `main` 手动运行并填写 `release_tag`，构建和测试全部通过才会发布 Release。同一个 Release 包含 Windows x86/x64 MSVC 普通版和绿色兼容版，以及 Windows x64 MinGW、Linux x64、macOS Universal 和 SHA-256 校验文件。Linux 会做无显示测试和 Vulkan 离屏渲染，MSVC 和 macOS 会做无显示测试，macOS 还会检查两个架构切片。
 
 ### Windows 软件渲染依赖
 
@@ -55,7 +55,7 @@ CI 缓存 SwiftShader DLL、许可和校验清单。缓存键纳入 runner 镜�
 
 当前 x64 依赖锁定到 v0.1.2 绿色包的 SHA-256。CI 只提取 SwiftShader DLL、许可证和校验清单，不复用其中旧版 RavenHello.exe。修改 SwiftShader 的源码提交或编译配方时，需构建并验证新的依赖包，再更新锁文件。
 
-Windows x86 验证任务生成 `windows-x86-msvc` CI 工件，检查 PE32/i386、XML/Lua 自测和缺少渲染器时的退出路径。普通版使用系统提供的 32 位 Vulkan loader 和驱动。另有 `windows-x86-portable` CI 工件，单独构建和缓存 Win32 Subzero SwiftShader，并检查软件渲染首帧、两次 Lua 点击和模拟自动回退。两个 x86 工件暂不进入正式发布资产。Windows x64 CI 上的 WoW64 验证不等同于原生 32 位 Windows 图形驱动验证。
+Windows x86 验证任务生成 `windows-x86-msvc` CI 工件，检查 PE32/i386、XML/Lua 自测和缺少渲染器时的退出路径。普通版使用系统提供的 32 位 Vulkan loader 和驱动。另有 `windows-x86-portable` CI 工件，单独构建和缓存 Win32 Subzero SwiftShader，并检查软件渲染首帧、两次 Lua 点击和模拟自动回退。两个 x86 工件均纳入正式 Release。Windows x64 CI 上的 WoW64 验证不等同于原生 32 位 Windows 图形驱动验证。
 
 ## 验证记录
 

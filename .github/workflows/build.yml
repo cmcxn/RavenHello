@@ -275,7 +275,7 @@ jobs:
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
-    needs: [linux, windows-msvc, windows-portable, macos-universal, windows-cross]
+    needs: [linux, windows-msvc, windows-portable, windows-x86, windows-portable-x86, macos-universal, windows-cross]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -298,10 +298,10 @@ jobs:
           if tag_sha="$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha 2>/dev/null)"; then
             [[ "$tag_sha" == "$RELEASE_SHA" ]]
           fi
-          files=(RavenHello-linux-x64.tar.gz RavenHello-macos-universal.zip RavenHello-windows-x64-msvc.zip RavenHello-windows-x64-mingw.zip RavenHello-windows-x64-portable.zip)
+          files=(RavenHello-linux-x64.tar.gz RavenHello-macos-universal.zip RavenHello-windows-x64-msvc.zip RavenHello-windows-x64-mingw.zip RavenHello-windows-x64-portable.zip RavenHello-windows-x86-msvc.zip RavenHello-windows-x86-portable.zip)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --draft --title "RavenHello $RELEASE_TAG" --notes "Raven + XML + Lua Hello POC. Windows portable tries system Vulkan and falls back to bundled SwiftShader CPU rendering. The smaller Windows packages require a Vulkan-capable driver. macOS package is not notarized. See Actions for test coverage."
+            gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --draft --title "RavenHello $RELEASE_TAG" --notes "Raven + XML + Lua Hello POC. Windows x64 and x86 portable packages try system Vulkan and fall back to bundled SwiftShader CPU rendering. The smaller MSVC packages require Vulkan support matching the application architecture. The x86 software path is tested under WoW64. macOS package is not notarized. See Actions for test coverage."
           fi
           gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber
           gh release edit "$RELEASE_TAG" --draft=false
