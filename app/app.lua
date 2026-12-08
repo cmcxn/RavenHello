@@ -1,4 +1,4 @@
-local mode, software, xml = ...
+local mode, software, xml, png = ...
 local r = raven
 local ffi = r.ffi
 local tested, self_test = mode ~= 0, mode == 1
@@ -7,6 +7,7 @@ local function run()
     if tested then r.Rtest_set_deterministic(1) end
     local window = r.Rwindow_create_from_xml(xml, #xml)
     if window == r.R_INVALID_ID then
+        if not renderer_status then return 1 end
         local _, backend_error = renderer_status()
         return (not self_test and backend_error) and 10 or 1
     end
@@ -22,7 +23,7 @@ local function run()
         r.Rlabel_set_text(label, message)
     end)
     r.Raction_bind("hello.run", callback, nil)
-    if not self_test then
+    if renderer_status and not self_test then
         r.Rwindow_set_title(window, software and "Raven Hello LuaJIT - SwiftShader (CPU)" or "Raven Hello LuaJIT - System Vulkan")
         local _, _, start = renderer_status()
         while true do
@@ -44,6 +45,7 @@ local function run()
         expect("Hello from Lua!  #1")
         assert(r.Rtest_click(button) ~= 0)
         expect("Hello from Lua!  #2")
+        if png then assert(r.Rtest_save_png(window, png) ~= 0, "failed to save render") end
         return failed and 1 or 0
     end
     while r.Rwait_frame(-1.0) ~= 0 do end

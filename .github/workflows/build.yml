@@ -89,8 +89,96 @@ jobs:
           name: windows-${{ matrix.arch }}
           path: packages/*.zip
           if-no-files-found: error
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, system: linux}
+          - {runner: macos-15, arch: arm64, system: macos}
+          - {runner: macos-15-intel, arch: x64, system: macos}
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      SYSTEM: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux development and software Vulkan test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libvulkan-dev mesa-vulkan-drivers
+      - name: Build pinned LuaJIT and RavenHello
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+          dest="$RUNNER_TEMP/luajit"
+          git init "$dest"
+          git -C "$dest" fetch --depth 1 https://github.com/LuaJIT/LuaJIT.git "$pin"
+          git -C "$dest" checkout --detach FETCH_HEAD
+          [[ $(git -C "$dest" rev-parse HEAD) == "$pin" ]]
+          args=()
+          if [[ "$SYSTEM" == macos ]]; then
+            export MACOSX_DEPLOYMENT_TARGET=13.0
+            args+=("-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET")
+          fi
+          make -C "$dest" -j 4 BUILDMODE=static
+          cmake -S . -B out/unix -DCMAKE_BUILD_TYPE=Release "-DLUAJIT_ROOT=$dest" "${args[@]}"
+          cmake --build out/unix --parallel 4
+          ctest --test-dir out/unix --output-on-failure --no-tests=error
+          cmake --install out/unix --prefix "$RUNNER_TEMP/Raven 编辑 测试"
+      - name: Verify installed app, editable assets and Linux Vulkan rendering
+        shell: bash
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/Raven 编辑 测试"
+          exe="$dist/RavenHello"
+          if [[ "$SYSTEM" == macos ]]; then
+            exe="$dist/RavenHello.app/Contents/MacOS/RavenHello"
+            cpu="$ARCH"
+            [[ "$cpu" != x64 ]] || cpu=x86_64
+            lipo "$exe" -verify_arch "$cpu"
+            lipo "$(dirname "$exe")/libraven.dylib" -verify_arch "$cpu"
+          fi
+          cd "$RUNNER_TEMP"
+          "$exe" --self-test
+          if [[ "$SYSTEM" == linux ]]; then
+            icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
+            test -n "$icd"
+            VK_DRIVER_FILES="$icd" timeout 30s "$exe" --render-test "$RUNNER_TEMP/preview.png"
+            test -s "$RUNNER_TEMP/preview.png"
+          fi
+          python3 - "$(dirname "$exe")/app" <<'PY'
+          from pathlib import Path
+          import sys
+          app = Path(sys.argv[1])
+          for name in ("ui.xml", "hello.lua", "app.lua"):
+              p = app / name
+              original = p.read_text()
+              updated = original.replace("Hello, Raven!", "修改后的界面").replace("Hello from Lua!", "修改后的脚本")
+              assert original != updated
+              p.write_text(updated, encoding="utf-8-sig")
+          PY
+          "$exe" --self-test
+      - name: Archive clean package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --install out/unix --prefix dist
+          mkdir -p packages
+          if [[ "$SYSTEM" == macos ]]; then
+            ditto -c -k dist "packages/RavenHello-macos-$ARCH.zip"
+          else
+            tar -C dist -czf "packages/RavenHello-linux-$ARCH.tar.gz" .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.system }}-${{ matrix.arch }}
+          path: packages/*
+          if-no-files-found: error
   release:
-    needs: windows
+    needs: [windows, unix]
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.release_tag != '')
@@ -103,7 +191,7 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-      - name: Publish all Windows editions and checksums
+      - name: Publish all platforms and checksums
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,10 +204,10 @@ jobs:
           if target=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>/dev/null); then
             [[ "$target" == "$SHA" ]]
           fi
-          files=(RavenHello-windows-{x86,x64}-{msvc,portable}.zip)
+          files=(RavenHello-windows-{x86,x64}-{msvc,portable}.zip RavenHello-linux-x64.tar.gz RavenHello-macos-{arm64,x64}.zip)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$SHA" --draft --title "RavenHello $TAG"               --notes "Windows x86/x64 with editable LuaJIT and XML. Portable editions fall back to SwiftShader. Previous Lua 5.4, Linux, macOS and MinGW builds remain in v0.1.3."
+            gh release create "$TAG" --target "$SHA" --draft --title "RavenHello $TAG"               --notes "Editable LuaJIT and XML on Windows x86/x64, Linux x86-64 and macOS Apple Silicon/Intel. Windows portable editions fall back to SwiftShader. macOS bundles are not notarized."
           fi
           gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt --clobber
           gh release edit "$TAG" --draft=false --latest

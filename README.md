@@ -1,6 +1,6 @@
 # RavenHello
 
-一个 Windows 原生桌面示例。Raven 绘制窗口，LuaJIT 执行业务逻辑。XML 和 Lua 都在程序目录，保存后重新启动即可生效，不用重新编译。
+一个 Windows、Linux 和 macOS 原生桌面示例。Raven 绘制窗口，LuaJIT 执行业务逻辑。XML 和 Lua 都在程序目录，保存后重新启动即可生效，不用重新编译。
 
 ## 下载与使用
 
@@ -22,6 +22,11 @@
 
 用 UTF-8 编辑 Lua/XML，保留控件名 `message`、`hello` 和事件名 `hello.run`，或者同步修改 Lua 绑定。Lua 是本地应用代码，未开启沙箱。用 `--software` 强制 CPU 渲染，用 `--system` 禁止回退。
 
+### Linux 和 macOS
+
+- Linux x86-64 解压后执行 `./RavenHello`。使用系统的 X11/XWayland 和 Vulkan loader/驱动。如果仅使用 CPU，可安装系统 Mesa Lavapipe 并配置 Vulkan loader 选择它。Linux 包不含 Windows SwiftShader DLL。
+- macOS 选择 Apple Silicon（arm64）或 Intel（x64），解压后打开 `RavenHello.app`，用系统 Metal 渲染。应用没有公证。编辑界面时，右键显示包内容，打开 `Contents/MacOS/app/`。Linux 的文件直接在程序旁的 `app/`。
+
 ## 从源码构建
 
 需要 Visual Studio 2022 C++ 工具、CMake 3.28+、Git 和 PowerShell 7。LuaJIT 版本由发布工作流固定。先构建对应架构的 LuaJIT DLL，再构建应用：
@@ -40,6 +45,6 @@ cmake --install out/x64 --config Release --prefix dist
 
 ## 发布
 
-同一个 Release 包含 Windows x86/x64 的普通版、便携版和 SHA-256 清单。CI 验证程序架构、窗口首帧、Lua 点击、模拟 Vulkan 回退与修改 Lua/XML 后无需重编。x86 目前在 WoW64 验证。
+同一个 Release 包含 Windows x86/x64 的普通版、便携版，Linux x86-64、macOS arm64/x64 和 SHA-256 清单。CI 验证程序架构、窗口首帧、Lua 点击、模拟 Vulkan 回退与修改 Lua/XML 后无需重编。x86 目前在 WoW64 验证。
 
-旧 Lua 5.4 版及 Linux、macOS、Windows MinGW 构建仍可从 [v0.1.3](https://github.com/cmcxn/RavenHello/releases/tag/v0.1.3) 获取。当前 LuaJIT 版只发布 Windows MSVC x86/x64。
+Linux 和 macOS 构建、打包命令见 [发布工作流](.github/workflows/build.yml)。旧 Lua 5.4 和 Windows MinGW 构建仍可从 [v0.1.3](https://github.com/cmcxn/RavenHello/releases/tag/v0.1.3) 获取。
