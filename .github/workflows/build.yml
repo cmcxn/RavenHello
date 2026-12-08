@@ -1,330 +1,126 @@
-name: Build and release Raven Hello
+name: Build and release RavenHello
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
+  push:
+    branches: [master]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional release version, e.g. v0.1.0 (main only)"
+        description: Optional release tag (for example v0.2.0)
         type: string
-        default: ""
+        default: ''
 permissions:
   contents: read
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libx11-dev mesa-vulkan-drivers
-      - run: cmake --preset headless
-      - run: cmake --build --preset headless --parallel
-      - run: ctest --preset headless
-      - run: cmake --preset linux-gui && cmake --build --preset linux-gui --parallel
-      - name: Test offscreen Vulkan rendering
-        run: |
-          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
-          test -n "$icd"
-          VK_DRIVER_FILES="$icd" timeout 30s out/linux-gui/RavenHello --render-test preview.png
-          test -s preview.png
-      - run: cmake --install out/linux-gui --prefix dist && tar -C dist -czf RavenHello-linux-x64.tar.gz .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-x64
-          path: RavenHello-linux-x64.tar.gz
-          if-no-files-found: error
-  windows-msvc:
+  windows:
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86, platform: Win32}
+          - {arch: x64, platform: x64}
+    env:
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
-      - run: cmake --preset win-msvc
-      - run: cmake --build --preset win-msvc --parallel
-      - run: ctest --preset win-msvc
-      - run: cmake --install out/win-msvc --config Release --prefix dist
-      - run: Compress-Archive -Path dist/* -DestinationPath RavenHello-windows-x64-msvc.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-x64-msvc
-          path: RavenHello-windows-x64-msvc.zip
-          if-no-files-found: error
-  windows-x86:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-      - run: cmake --preset win-msvc-x86
-      - run: cmake --build --preset win-msvc-x86 --parallel
-      - run: ctest --preset win-msvc-x86 --no-tests=error
-      - run: cmake --install out/win-msvc-x86 --config Release --prefix dist-x86
-      - name: Verify a native x86 executable and missing-renderer path
-        shell: pwsh
-        run: |
-          $image = [IO.File]::ReadAllBytes((Resolve-Path dist-x86/RavenHello.exe).Path)
-          $pe = [BitConverter]::ToInt32($image, 0x3c)
-          if ([BitConverter]::ToUInt32($image, $pe) -ne 0x4550 -or
-              [BitConverter]::ToUInt16($image, $pe + 4) -ne 0x14c -or
-              [BitConverter]::ToUInt16($image, $pe + 24) -ne 0x10b) {
-            throw 'Expected native x86 PE32 RavenHello.exe'
-          }
-          ./scripts/test-windows-startup.ps1 -Dist dist-x86 -WithoutSoftware
-      - run: Compress-Archive -Path dist-x86/* -DestinationPath RavenHello-windows-x86-msvc.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-x86-msvc
-          path: RavenHello-windows-x86-msvc.zip
-          if-no-files-found: error
-  windows-portable:
-    needs: windows-msvc
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-x64-msvc
-          path: packages
-      - name: Prepare portable directory and check missing-renderer failure
-        shell: pwsh
-        run: |
-          Expand-Archive packages/RavenHello-windows-x64-msvc.zip -DestinationPath portable
-          ./scripts/test-windows-startup.ps1 -Dist portable -WithoutSoftware
-      - name: Identify SwiftShader dependency
-        id: swift
-        shell: pwsh
-        run: |
-          $bundled = Test-Path -LiteralPath vendor/swiftshader/windows-x64 -PathType Container
-          "bundled=$($bundled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          $pinned = Test-Path -LiteralPath scripts/swiftshader-win64.lock.json -PathType Leaf
-          "pinned=$($pinned.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          if (!$bundled -and !$pinned) {
-            if (!$env:ImageVersion) { throw 'Runner image version unavailable' }
-            "image=$($env:ImageVersion)" >> $env:GITHUB_OUTPUT
-          }
-      - name: Restore exact SwiftShader payload
-        id: swift-cache
-        if: steps.swift.outputs.bundled == 'false' && steps.swift.outputs.pinned == 'false'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/raven-swiftshader-payload
-          key: swiftshader-v1-windows-2022-x64-${{ steps.swift.outputs.image }}-${{ hashFiles('scripts/build-swiftshader.ps1', 'scripts/use-swiftshader.ps1') }}
-      - name: Build SwiftShader on cache miss
-        if: steps.swift.outputs.bundled == 'false' && steps.swift.outputs.pinned == 'false' && steps.swift-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: ./scripts/use-swiftshader.ps1 -Mode Build -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
-      - name: Fetch versioned SwiftShader dependency when locked
-        if: steps.swift.outputs.bundled == 'false' && steps.swift.outputs.pinned == 'true'
-        shell: pwsh
-        run: |
-          $lock = Get-Content -Raw -LiteralPath scripts/swiftshader-win64.lock.json | ConvertFrom-Json
-          if ($lock.url -cnotmatch '^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.]zip$' -or
-              $lock.sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid SwiftShader lock' }
-          $zip = Join-Path $env:RUNNER_TEMP 'raven-swiftshader-dependency.zip'
-          Invoke-WebRequest -Uri $lock.url -OutFile $zip -TimeoutSec 120
-          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $lock.sha256) {
-            throw 'Pinned SwiftShader ZIP SHA-256 mismatch'
-          }
-          $payload = Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload'
-          switch -CaseSensitive ([string]$lock.format) {
-            'portable-release-v1' {
-              # Bootstrap from a tested RavenHello release. Do not stage the old EXE.
-              $unpacked = Join-Path $env:RUNNER_TEMP 'raven-swiftshader-bootstrap'
-              Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
-              New-Item -ItemType Directory -Path (Join-Path $payload 'software'), (Join-Path $payload 'licenses') -Force | Out-Null
-              Copy-Item -LiteralPath (Join-Path $unpacked 'software/libvk_swiftshader.dll') -Destination (Join-Path $payload 'software')
-              Copy-Item -LiteralPath (Join-Path $unpacked 'licenses/swiftshader') -Destination (Join-Path $payload 'licenses') -Recurse
-              Copy-Item -LiteralPath (Join-Path $unpacked 'SWIFTSHADER-SHA256SUMS.txt') -Destination (Join-Path $payload 'SHA256SUMS.txt')
-            }
-            { $_ -eq 'dependency-v1' -or [string]::IsNullOrEmpty($_) } {
-              Expand-Archive -LiteralPath $zip -DestinationPath $payload
-            }
-            default { throw 'Unknown SwiftShader package format' }
-          }
-      - name: Verify SHA-256 and stage SwiftShader with licenses
-        shell: pwsh
-        run: |
-          if ('${{ steps.swift.outputs.bundled }}' -eq 'true') {
-            Write-Host 'Using repository SwiftShader x64'
-            ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable
-          } else {
-            ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
-          }
-      - name: Check standalone Vulkan export and CRT imports
+      - name: Build matching LuaJIT DLL
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs) { throw 'Visual Studio 2022 C++ tools unavailable' }
-          $toolset = (Get-Content -Raw (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')).Trim()
-          $dumpbin = Join-Path $vs "VC/Tools/MSVC/$toolset/bin/Hostx64/x64/dumpbin.exe"
-          $dll = 'portable/software/libvk_swiftshader.dll'
-          $exports = & $dumpbin /nologo /exports $dll
-          if (!($exports -match '\s+vkGetInstanceProcAddr\s*$')) { throw 'Missing direct Vulkan entry point' }
-          $imports = & $dumpbin /nologo /imports $dll
-          if ($imports -match '^\s*(?:vcruntime|msvcp|concrt|vcomp)[\w.-]*\.dll\s*$') {
-            throw 'Unexpected dynamic Visual C++ runtime dependency'
-          }
-          $imports | Write-Host
-      - name: Verify first frame and Lua clicks with SwiftShader and automatic retry
-        shell: pwsh
-        run: ./scripts/test-windows-startup.ps1 -Dist portable
-      - name: Save tested SwiftShader payload on main
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          steps.swift.outputs.bundled == 'false' &&
-          steps.swift.outputs.pinned == 'false' &&
-          steps.swift-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/raven-swiftshader-payload
-          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
-      - name: Package portable demo and record sizes
+          $pin = 'b82d612fe6d4d9901e63cb9fb9d7ddd201b03180'
+          $dest = Join-Path $env:RUNNER_TEMP 'luajit-poc'
+          git init $dest
+          git -C $dest fetch --depth 1 https://github.com/LuaJIT/LuaJIT.git $pin
+          git -C $dest checkout --detach FETCH_HEAD
+          if ((git -C $dest rev-parse HEAD) -ne $pin) { throw 'LuaJIT revision mismatch' }
+          ./scripts/build-luajit.cmd $env:ARCH $dest
+          "LUAJIT_ROOT=$dest" >> $env:GITHUB_ENV
+      - name: Build and test
         shell: pwsh
         run: |
-          Compress-Archive -Path portable/* -DestinationPath RavenHello-windows-x64-portable.zip
-          @('packages/RavenHello-windows-x64-msvc.zip',
-            'portable/software/libvk_swiftshader.dll',
-            'RavenHello-windows-x64-portable.zip') | ForEach-Object {
-            $file = Get-Item -LiteralPath $_
-            "- {0}: {1} bytes" -f $file.Name, $file.Length >> $env:GITHUB_STEP_SUMMARY
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-x64-portable
-          path: RavenHello-windows-x64-portable.zip
-          if-no-files-found: error
-  windows-portable-x86:
-    needs: windows-x86
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-x86-msvc
-          path: packages
-      - name: Check for repository SwiftShader x86
-        id: swift
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B out/windows -G 'Visual Studio 17 2022' -A $env:PLATFORM "-DLUAJIT_ROOT=$env:LUAJIT_ROOT"
+          cmake --build out/windows --config Release --parallel
+          ctest --test-dir out/windows -C Release --output-on-failure --no-tests=error
+          cmake --install out/windows --config Release --prefix dist
+      - name: Package standard and portable editions
         shell: pwsh
         run: |
-          $bundled = Test-Path -LiteralPath vendor/swiftshader/windows-x86 -PathType Container
-          "bundled=$($bundled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-      - name: Restore the tested x86 SwiftShader dependency
-        if: steps.swift.outputs.bundled == 'false'
-        id: swift-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/raven-swiftshader-x86-payload
-          key: swiftshader-v1-windows-2022-x86-${{ hashFiles('scripts/build-swiftshader-x86.ps1', 'scripts/use-swiftshader.ps1') }}
-      - name: Build x86 SwiftShader on cache miss
-        if: steps.swift.outputs.bundled == 'false' && steps.swift-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: ./scripts/use-swiftshader.ps1 -Mode Build -Architecture x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
-      - name: Install x86 DLL and verify software renderer and automatic retry
+          function Assert-Machine([string]$Path) {
+            $image = [IO.File]::ReadAllBytes((Resolve-Path $Path).Path)
+            $pe = [BitConverter]::ToInt32($image, 0x3c)
+            $machine = if ($env:ARCH -eq 'x86') { 0x14c } else { 0x8664 }
+            if ([BitConverter]::ToUInt32($image, $pe) -ne 0x4550 -or
+                [BitConverter]::ToUInt16($image, $pe + 4) -ne $machine) { throw "Wrong architecture: $Path" }
+          }
+          foreach ($file in @('RavenHello.exe','raven.dll','lua51.dll')) { Assert-Machine "dist/$file" }
+          ./scripts/test-windows-startup.ps1 -Dist dist -WithoutSoftware
+          New-Item -ItemType Directory packages | Out-Null
+          Compress-Archive -Path dist/* -DestinationPath "packages/RavenHello-windows-$env:ARCH-msvc.zip"
+          ./scripts/install-swiftshader.ps1 -Architecture $env:ARCH -Dist dist
+          Assert-Machine 'dist/software/libvk_swiftshader.dll'
+          ./scripts/test-windows-startup.ps1 -Dist dist
+          Compress-Archive -Path dist/* -DestinationPath "packages/RavenHello-windows-$env:ARCH-portable.zip"
+      - name: Edit packaged Lua and XML and rerun without recompiling
         shell: pwsh
         run: |
-          Expand-Archive packages/RavenHello-windows-x86-msvc.zip -DestinationPath portable-x86
-          if ('${{ steps.swift.outputs.bundled }}' -eq 'true') {
-            Write-Host 'Using repository SwiftShader x86'
-            ./scripts/use-swiftshader.ps1 -Mode Install -Architecture x86 -Dist portable-x86
-          } else {
-            ./scripts/use-swiftshader.ps1 -Mode Install -Architecture x86 -Dist portable-x86 -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-x86-payload')
+          $dist = Join-Path $env:RUNNER_TEMP 'RavenHello 编辑 测试'
+          Expand-Archive "packages/RavenHello-windows-$env:ARCH-portable.zip" -DestinationPath $dist
+          $exe = Join-Path $dist 'RavenHello.exe'
+          $before = (Get-FileHash $exe).Hash
+          function Rewrite([string]$Name, [string]$Old, [string]$New) {
+            $path = Join-Path $dist "app/$Name"
+            $text = Get-Content -LiteralPath $path -Raw -Encoding utf8
+            if (!$text.Contains($Old)) { throw "Test fixture not found in $Name" }
+            Set-Content -LiteralPath $path -Value ($text.Replace($Old, $New)) -Encoding utf8BOM -NoNewline
           }
-          $dll = Get-Item 'portable-x86/software/libvk_swiftshader.dll'
-          $image = [IO.File]::ReadAllBytes($dll.FullName)
-          $pe = [BitConverter]::ToInt32($image, 0x3c)
-          if ([BitConverter]::ToUInt32($image, $pe) -ne 0x4550 -or
-              [BitConverter]::ToUInt16($image, $pe + 4) -ne 0x14c -or
-              [BitConverter]::ToUInt16($image, $pe + 24) -ne 0x10b) {
-            throw 'Expected a native x86 PE32 SwiftShader DLL'
-          }
-          ./scripts/test-windows-startup.ps1 -Dist portable-x86
-          "x86 SwiftShader DLL: $($dll.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
-      - name: Save tested x86 dependency on main
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          steps.swift.outputs.bundled == 'false' &&
-          steps.swift-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/raven-swiftshader-x86-payload
-          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
-      - run: Compress-Archive -Path portable-x86/* -DestinationPath RavenHello-windows-x86-portable.zip
+          Rewrite ui.xml 'Hello, Raven!' '已修改的 XML'
+          Rewrite hello.lua 'Hello from Lua!' '已修改的 Lua'
+          Rewrite app.lua 'Hello, Raven!' '已修改的 XML'
+          Rewrite app.lua 'Hello from Lua!' '已修改的 Lua'
+          ./scripts/test-windows-startup.ps1 -Dist $dist
+          if ((Get-FileHash $exe).Hash -ne $before) { throw 'EXE changed during asset-only test' }
+          Write-Host 'PASS: edited Lua and XML were loaded from the ZIP under a Unicode path with unchanged EXE'
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-x86-portable
-          path: RavenHello-windows-x86-portable.zip
-          if-no-files-found: error
-  macos-universal:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: cmake --preset mac-universal
-      - run: cmake --build --preset mac-universal --parallel
-      - run: ctest --preset mac-universal
-      - run: cmake --install out/mac-universal --prefix dist
-      - run: lipo dist/RavenHello.app/Contents/MacOS/RavenHello -verify_arch arm64 x86_64
-      - run: ditto -c -k dist RavenHello-macos-universal.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RavenHello-macos-universal
-          path: RavenHello-macos-universal.zip
-          if-no-files-found: error
-  windows-cross:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install pinned llvm-mingw UCRT toolchain
-        run: |
-          toolchain=llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64
-          curl --fail --show-error --silent --location --retry 3 "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/${toolchain}.tar.xz" -o "${toolchain}.tar.xz"
-          echo "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b  ${toolchain}.tar.xz" | sha256sum -c -
-          tar -xJf "${toolchain}.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$toolchain/bin" >> "$GITHUB_PATH"
-      - run: cmake --preset win-mingw
-      - run: cmake --build --preset win-mingw --parallel
-      - run: cmake --install out/win-mingw --prefix dist
-      - run: objdump -p dist/RavenHello.exe | grep 'DLL Name'
-      - run: cd dist && zip -qr ../RavenHello-windows-x64-mingw.zip .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-x64-mingw
-          path: RavenHello-windows-x64-mingw.zip
+          name: windows-${{ matrix.arch }}
+          path: packages/*.zip
           if-no-files-found: error
   release:
+    needs: windows
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
-    needs: [linux, windows-msvc, windows-portable, windows-x86, windows-portable-x86, macos-universal, windows-cross]
-    runs-on: ubuntu-24.04
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.release_tag != '')
     permissions:
       contents: write
+    runs-on: ubuntu-24.04
     concurrency: release-${{ inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: packages
           merge-multiple: true
-      - name: Publish the packages and checksums
+      - name: Publish all Windows editions and checksums
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-          RELEASE_SHA: ${{ github.sha }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]
-          if tag_sha="$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha 2>/dev/null)"; then
-            [[ "$tag_sha" == "$RELEASE_SHA" ]]
+          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          if target=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>/dev/null); then
+            [[ "$target" == "$SHA" ]]
           fi
-          files=(RavenHello-linux-x64.tar.gz RavenHello-macos-universal.zip RavenHello-windows-x64-msvc.zip RavenHello-windows-x64-mingw.zip RavenHello-windows-x64-portable.zip RavenHello-windows-x86-msvc.zip RavenHello-windows-x86-portable.zip)
+          files=(RavenHello-windows-{x86,x64}-{msvc,portable}.zip)
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --draft --title "RavenHello $RELEASE_TAG" --notes "Raven + XML + Lua Hello POC. Windows x64 and x86 portable packages try system Vulkan and fall back to bundled SwiftShader CPU rendering. The smaller MSVC packages require Vulkan support matching the application architecture. The x86 software path is tested under WoW64. macOS package is not notarized. See Actions for test coverage."
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$SHA" --draft --title "RavenHello $TAG"               --notes "Windows x86/x64 with editable LuaJIT and XML. Portable editions fall back to SwiftShader. Previous Lua 5.4, Linux, macOS and MinGW builds remain in v0.1.3."
           fi
-          gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber
-          gh release edit "$RELEASE_TAG" --draft=false
-          gh release view "$RELEASE_TAG" --json url,assets
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt --clobber
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,assets
