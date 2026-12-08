@@ -8,7 +8,7 @@
 
 ## 直接试用
 
-在 Windows 10/11 x64 上解压发布包，双击 `RavenHello.exe`，点两次 **Run Lua**。无需应用安装器或随程序分发的 DLL，随包的 `licenses/` 仅为第三方许可文件。该 EXE 没有签名，未在 Windows 上运行验证。它仍依赖 Windows 系统 DLL、系统 UCRT，以及可用的 Vulkan loader（`vulkan-1.dll`，由 Raven 动态加载）和支持 Vulkan 的显卡驱动。仅检查 PE 导入表不会显示这一动态依赖。
+在 Windows 10/11 x64 上解压发布包，双击 `RavenHello.exe`，点两次 **Run Lua**。普通 Windows 包无需应用安装器，也不随包分发渲染 DLL。随包的 `licenses/` 是第三方许可文件。该 EXE 没有签名，未在 Windows 上运行验证。它仍依赖 Windows 系统 DLL、系统 UCRT，以及可用的 Vulkan loader（`vulkan-1.dll`，由 Raven 动态加载）和支持 Vulkan 的显卡驱动。仅检查 PE 导入表不会显示这一动态依赖。
 
 ### Windows 虚拟机或无 Vulkan 驱动
 
@@ -46,6 +46,12 @@ ctest --preset headless
 ## GitHub Actions 与发布
 
 推送到 `main` 会构建各平台及 Windows 绿色兼容包。推送版本标签（例如 `v0.1.0`），或在 Actions 中从 `main` 手动运行并填写 `release_tag`，构建和测试全部通过才会发布 Release。下载项包含 Linux x64、Windows x64 MSVC、Windows x64 MinGW、Windows x64 绿色兼容版、macOS Universal 和 SHA-256 校验文件。Linux 会做无显示测试和 Vulkan 离屏渲染，MSVC 和 macOS 会做无显示测试，macOS 还会检查两个架构切片。
+
+### Windows 软件渲染依赖
+
+普通 Windows 包保持最小，只使用系统 Vulkan。绿色包额外携带从固定 SwiftShader 源码提交构建的 x64 Subzero 版 DLL，保留静态 Visual C++ 运行库和上游许可，不引入 Chrome 或额外 Vulkan loader。CI 检查直接加载入口、运行库导入、首帧和 Lua 两次点击，并报告普通 ZIP、绿色 ZIP 和裸 DLL 的字节数。
+
+CI 缓存 SwiftShader DLL、许可和校验清单。缓存键纳入 runner 镜像版本和构建脚本哈希。未命中时重编，只有 main 上通过 GUI 检查的产物才写入共享缓存。需要长期固定同一二进制时，可用 PowerShell 7 执行 `./scripts/use-swiftshader.ps1 -Mode Build -Payload <新目录>`，将通过回归的目录内容打包上传到独立版本的 GitHub Release，再提交 `scripts/swiftshader-win64.lock.json`，以 `url` 和 `sha256` 锁定 ZIP。ZIP 解包根目录须包含 `software/`、`licenses/` 和 `SHA256SUMS.txt`。校验失败会中止构建。
 
 ## 验证记录
 
