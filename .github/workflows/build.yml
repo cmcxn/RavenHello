@@ -49,7 +49,6 @@ jobs:
           path: RavenHello-windows-x64-msvc.zip
           if-no-files-found: error
   windows-portable:
-    if: github.event_name != 'push' || github.ref_type == 'tag'
     needs: windows-msvc
     runs-on: windows-2022
     timeout-minutes: 45
@@ -64,13 +63,83 @@ jobs:
         run: |
           Expand-Archive packages/RavenHello-windows-x64-msvc.zip -DestinationPath portable
           ./scripts/test-windows-startup.ps1 -Dist portable -WithoutSoftware
-      - name: Build upstream SwiftShader x64 from source
+      - name: Identify SwiftShader dependency
+        id: swift
         shell: pwsh
-        run: ./scripts/build-swiftshader.ps1 -Dist portable
+        run: |
+          $pinned = Test-Path -LiteralPath scripts/swiftshader-win64.lock.json -PathType Leaf
+          "pinned=$($pinned.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          if (!$pinned) {
+            if (!$env:ImageVersion) { throw 'Runner image version unavailable' }
+            "image=$($env:ImageVersion)" >> $env:GITHUB_OUTPUT
+          }
+      - name: Restore exact SwiftShader payload
+        id: swift-cache
+        if: steps.swift.outputs.pinned == 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/raven-swiftshader-payload
+          key: swiftshader-v1-windows-2022-x64-${{ steps.swift.outputs.image }}-${{ hashFiles('scripts/build-swiftshader.ps1', 'scripts/use-swiftshader.ps1') }}
+      - name: Build SwiftShader on cache miss
+        if: steps.swift.outputs.pinned == 'false' && steps.swift-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/use-swiftshader.ps1 -Mode Build -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
+      - name: Fetch versioned SwiftShader dependency when locked
+        if: steps.swift.outputs.pinned == 'true'
+        shell: pwsh
+        run: |
+          $lock = Get-Content -Raw -LiteralPath scripts/swiftshader-win64.lock.json | ConvertFrom-Json
+          if ($lock.url -cnotmatch '^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.]zip$' -or
+              $lock.sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid SwiftShader lock' }
+          $zip = Join-Path $env:RUNNER_TEMP 'raven-swiftshader-dependency.zip'
+          Invoke-WebRequest -Uri $lock.url -OutFile $zip -TimeoutSec 120
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $lock.sha256) {
+            throw 'Pinned SwiftShader ZIP SHA-256 mismatch'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
+      - name: Verify SHA-256 and stage SwiftShader with licenses
+        shell: pwsh
+        run: ./scripts/use-swiftshader.ps1 -Mode Install -Dist portable -Payload (Join-Path $env:RUNNER_TEMP 'raven-swiftshader-payload')
+      - name: Check standalone Vulkan export and CRT imports
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio 2022 C++ tools unavailable' }
+          $toolset = (Get-Content -Raw (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')).Trim()
+          $dumpbin = Join-Path $vs "VC/Tools/MSVC/$toolset/bin/Hostx64/x64/dumpbin.exe"
+          $dll = 'portable/software/libvk_swiftshader.dll'
+          $exports = & $dumpbin /nologo /exports $dll
+          if (!($exports -match '\s+vkGetInstanceProcAddr\s*$')) { throw 'Missing direct Vulkan entry point' }
+          $imports = & $dumpbin /nologo /imports $dll
+          if ($imports -match '^\s*(?:vcruntime|msvcp|concrt|vcomp)[\w.-]*\.dll\s*$') {
+            throw 'Unexpected dynamic Visual C++ runtime dependency'
+          }
+          $imports | Write-Host
       - name: Verify first frame and Lua clicks with SwiftShader and automatic retry
         shell: pwsh
         run: ./scripts/test-windows-startup.ps1 -Dist portable
-      - run: Compress-Archive -Path portable/* -DestinationPath RavenHello-windows-x64-portable.zip
+      - name: Save tested SwiftShader payload on main
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.swift.outputs.pinned == 'false' &&
+          steps.swift-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/raven-swiftshader-payload
+          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
+      - name: Package portable demo and record sizes
+        shell: pwsh
+        run: |
+          Compress-Archive -Path portable/* -DestinationPath RavenHello-windows-x64-portable.zip
+          @('packages/RavenHello-windows-x64-msvc.zip',
+            'portable/software/libvk_swiftshader.dll',
+            'RavenHello-windows-x64-portable.zip') | ForEach-Object {
+            $file = Get-Item -LiteralPath $_
+            "- {0}: {1} bytes" -f $file.Name, $file.Length >> $env:GITHUB_STEP_SUMMARY
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64-portable
