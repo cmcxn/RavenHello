@@ -55,7 +55,7 @@ CI 缓存 SwiftShader DLL、许可和校验清单。缓存键纳入 runner 镜�
 
 当前 x64 依赖锁定到 v0.1.2 绿色包的 SHA-256。CI 只提取 SwiftShader DLL、许可证和校验清单，不复用其中旧版 RavenHello.exe。修改 SwiftShader 的源码提交或编译配方时，需构建并验证新的依赖包，再更新锁文件。
 
-Windows x86 验证任务生成 `windows-x86-msvc` CI 工件，检查 PE32/i386、XML/Lua 自测和缺少渲染器时的退出路径。它使用系统提供的 32 位 Vulkan loader 和驱动，不附带软件渲染 DLL，也暂不进入正式发布资产。Windows x64 CI 上的 WoW64 验证不等同于原生 32 位 Windows 图形驱动验证。
+Windows x86 验证任务生成 `windows-x86-msvc` CI 工件，检查 PE32/i386、XML/Lua 自测和缺少渲染器时的退出路径。普通版使用系统提供的 32 位 Vulkan loader 和驱动。另有 `windows-x86-portable` CI 工件，单独构建和缓存 Win32 Subzero SwiftShader，并检查软件渲染首帧、两次 Lua 点击和模拟自动回退。两个 x86 工件暂不进入正式发布资产。Windows x64 CI 上的 WoW64 验证不等同于原生 32 位 Windows 图形驱动验证。
 
 ## 验证记录
 
