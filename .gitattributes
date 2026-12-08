@@ -1,1 +1,3 @@
-*.patch text eol=lf -whitespace
+# Preserve byte-for-byte hashes from the published dependency inventory.
+vendor/swiftshader/** -text
+*.dll binary

@@ -1,0 +1,81 @@
+name: Import verified SwiftShader release artifacts once
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  import:
+    if: >-
+      github.repository == 'cmcxn/RavenHello' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'build/vendor-swiftshader'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/build/vendor-swiftshader
+      - name: Import and verify released binaries and licenses
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          if test -f vendor/swiftshader/windows-x86/SHA256SUMS.txt && test -f vendor/swiftshader/windows-x64/SHA256SUMS.txt; then exit 0; fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, io, re, struct, urllib.request, zipfile
+          base = 'https://github.com/cmcxn/RavenHello/releases/download/v0.1.3/'
+          root = Path('vendor/swiftshader')
+          notes = ['Source tag: https://github.com/cmcxn/RavenHello/tree/v0.1.3']
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          pinned = {
+              'x86': ('e6179f66240fd1147d8e1d32c5a34674f613432b27dc96eb526bc0937642f05c', 0x14c),
+              'x64': ('0e8fc3f9dfacd36603ecdf8b34f5f2e56ba715c4cf0506edccd35512f3dc7af3', 0x8664),
+          }
+          for arch, (expected, machine) in pinned.items():
+              url = base + f'RavenHello-windows-{arch}-portable.zip'
+              with urllib.request.urlopen(url, timeout=60) as response:
+                  data = response.read()
+              if sha(data) != expected:
+                  raise SystemExit(f'{arch} archive SHA-256 mismatch')
+              out = root / f'windows-{arch}'
+              with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                  sums = archive.read('SWIFTSHADER-SHA256SUMS.txt')
+                  paths = set()
+                  for line in sums.decode('utf-8-sig').splitlines():
+                      digest, path = line.split('  ', 1)
+                      if path != 'software/libvk_swiftshader.dll' and not (
+                          re.fullmatch(r'licenses/swiftshader/[A-Za-z0-9_./ -]+', path)
+                          and not {'.', '..', ''}.intersection(path.split('/'))
+                      ):
+                          raise SystemExit(f'Invalid path {path!r}')
+                      if path in paths:
+                          raise SystemExit(f'Duplicate inventory path {path!r}')
+                      paths.add(path)
+                      payload = archive.read(path)
+                      if sha(payload) != digest.lower():
+                          raise SystemExit(f'File SHA-256 mismatch: {path}')
+                      target = out / path
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(payload)
+                  if not {'software/libvk_swiftshader.dll', 'licenses/swiftshader/LICENSE.txt',
+                          'licenses/swiftshader/RECIPE-SHA256.txt'} <= paths:
+                      raise SystemExit(f'{arch} inventory is incomplete')
+              dll = (out / 'software/libvk_swiftshader.dll').read_bytes()
+              pe = struct.unpack_from('<I', dll, 0x3c)[0]
+              if dll[pe:pe+4] != b'PE\0\0' or struct.unpack_from('<H', dll, pe+4)[0] != machine:
+                  raise SystemExit(f'{arch} PE architecture mismatch')
+              (out / 'SHA256SUMS.txt').write_bytes(sums)
+              notes += ['', f'{arch}: {url}', f'Archive SHA-256: {expected}', f'DLL SHA-256: {sha(dll)}']
+          (root / 'PROVENANCE.txt').write_text('\n'.join(notes) + '\n', encoding='utf-8')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- vendor/swiftshader
+          git commit -m "Vendor verified x86 and x64 SwiftShader release binaries"
+          git push origin HEAD:refs/heads/build/vendor-swiftshader
