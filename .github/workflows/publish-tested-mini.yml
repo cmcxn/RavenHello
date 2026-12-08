@@ -1,0 +1,38 @@
+name: Publish tested Mini Thunder artifacts
+on:
+  push:
+    branches: [feature/mini-thunder]
+    paths: ['.github/workflows/publish-tested-mini.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: '48081708326'
+      SOURCE_SHA: cc44aa2859e4fa3ed8924f68f363a125e5d852f7
+      TAG: mini-thunder-v0.1.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify and publish tested packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$RUN_ID" --json conclusion,headSha,headBranch --jq '[.conclusion,.headSha,.headBranch]|join(" ")')" = "success $SOURCE_SHA feature/mini-thunder"
+          git diff --quiet "$SOURCE_SHA" "$GITHUB_SHA" -- . ':!.github/workflows'
+          gh run download "$RUN_ID" --dir packages
+          mkdir release
+          cd release
+          for file in windows-{x86,x64}-{msvc,portable}.zip linux-x64.tar.gz macos-{arm64,x64}.zip; do
+            src=(../packages/*/"RavenHello-$file")
+            test "${#src[@]}" = 1 && test -s "${src[0]}"
+            cp "${src[0]}" "MiniThunder-$file"
+          done
+          sha256sum MiniThunder-* > SHA256SUMS.txt
+          gh release create "$TAG" MiniThunder-* SHA256SUMS.txt --target "$SOURCE_SHA" --latest=false --title 'Mini 迅雷 0.1.0' --notes 'Windows x86 / x64 含迅雷 SDK，真实下载需配置自己的开放平台凭据。推荐 portable 包，系统 Vulkan 启动失败时自动尝试 SwiftShader。Linux 和 macOS 提供界面预览。自动化测试使用模拟下载任务。'
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 8
